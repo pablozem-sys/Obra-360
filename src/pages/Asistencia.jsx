@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LogOut, Clock, CheckCircle2, Loader2, AlertTriangle, WifiOff, MapPinOff } from 'lucide-react'
+import { LogOut, Clock, CheckCircle2, Loader2, AlertTriangle, WifiOff, MapPinOff, MapPin, ChevronDown, Search } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import {
   getTodayOpenAttendance,
@@ -9,6 +9,25 @@ import {
   getWorkerObras,
 } from '../lib/supabase'
 import { BRAND_NAME } from '../lib/helpers'
+import { RADIO_OBRA_M, distanciaM, formatDistancia } from '../lib/geo'
+
+const num = v => (v == null || v === '' ? null : Number(v))
+
+function distanciaAObra(geo, obra) {
+  if (!geo || num(obra?.lat) == null || num(obra?.lng) == null) return null
+  return distanciaM(geo, { lat: num(obra.lat), lng: num(obra.lng) })
+}
+
+// Obra dentro del radio más cercana al teléfono (o null)
+function obraMasCercana(obras, geo) {
+  let mejor = null
+  let mejorD = Infinity
+  for (const o of obras) {
+    const d = distanciaAObra(geo, o)
+    if (d != null && d <= RADIO_OBRA_M && d < mejorD) { mejor = o; mejorD = d }
+  }
+  return mejor
+}
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine)
@@ -83,6 +102,13 @@ export default function Asistencia() {
 
   const [obras, setObras]                   = useState([])
   const [obraSeleccionada, setObraSeleccionada] = useState(null)
+  // Cómo se eligió la obra: 'gps' (está a ≤300 m), 'unica' (su única obra
+  // asignada, sin confirmar por GPS) o 'manual' (la tocó él)
+  const [seleccionPor, setSeleccionPor]     = useState(null)
+  const [geoInicial, setGeoInicial]         = useState(undefined) // undefined = buscando, null = sin GPS
+  const [verOtras, setVerOtras]             = useState(false)
+  const [filtroOtras, setFiltroOtras]       = useState('')
+  const seleccionManual = useRef(false)
 
   useEffect(() => {
     if (!user?.id || !user?.session_token) {
@@ -104,8 +130,31 @@ export default function Asistencia() {
       setEstadoIncierto(falloTurno)
       setRegistroAbierto(registro ?? null)
       setObras(listaObras)
-      if (listaObras.length === 1) setObraSeleccionada(listaObras[0])
+      // `asignada` llega desde la migración 20261110120000; sin ella, todas cuentan como asignadas
+      const asignadas = listaObras.filter(o => o.asignada !== false)
+      if (!seleccionManual.current && asignadas.length === 1) {
+        setObraSeleccionada(asignadas[0])
+        setSeleccionPor('unica')
+      }
+      // Sin turno abierto: ubicar al trabajador para proponerle la obra donde está
+      if (!registro && listaObras.length > 0) {
+        setGeoInicial(undefined)
+        getGeo().then(geo => {
+          setGeoInicial(geo)
+          const cercana = obraMasCercana(listaObras, geo)
+          if (cercana && !seleccionManual.current) {
+            setObraSeleccionada(cercana)
+            setSeleccionPor('gps')
+          }
+        })
+      }
     }).finally(() => { clearTimeout(t); setInitLoading(false) })
+  }
+
+  const elegirObra = (obra) => {
+    seleccionManual.current = true
+    setObraSeleccionada(obra)
+    setSeleccionPor('manual')
   }
 
   const handleSesionExpirada = (err) => {
@@ -143,7 +192,12 @@ export default function Asistencia() {
       setStep('confirmado')
     } catch (err) {
       console.error('registrarEntrada:', err)
-      if (!handleSesionExpirada(err)) {
+      if (err?.hint === 'obra_no_disponible') {
+        setErrorMarcaje('Esa obra ya no está disponible para marcar. Elige otra.')
+        seleccionManual.current = false
+        setObraSeleccionada(null)
+        cargar()
+      } else if (!handleSesionExpirada(err)) {
         setErrorMarcaje(esErrorDeRed(err)
           ? 'Sin internet: tu entrada NO quedó registrada. Busca señal e intenta de nuevo.'
           : 'No se pudo registrar la entrada. Intenta de nuevo o avisa a tu jefe de obra.')
@@ -183,6 +237,67 @@ export default function Asistencia() {
 
   const formatTime = (d) => d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
   const formatHour = (iso) => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+  /* ── Obras: asignadas (+ la del GPS) arriba, el resto en «Otra obra» ── */
+  const asignadas = obras.filter(o => o.asignada !== false)
+  const obraGps   = obraMasCercana(obras, geoInicial)
+  const principales = obraGps && !asignadas.some(o => o.id === obraGps.id) ? [obraGps, ...asignadas] : asignadas
+  const otras = obras.filter(o => !principales.some(p => p.id === o.id))
+  const q = filtroOtras.trim().toLowerCase()
+  const otrasFiltradas = q
+    ? otras.filter(o => `${o.nombre} ${o.direccion ?? ''}`.toLowerCase().includes(q))
+    : otras
+  const mostrarOtras = verOtras || principales.length === 0
+
+  const distSeleccionada = distanciaAObra(geoInicial, obraSeleccionada)
+  const nombreSel = <strong>{obraSeleccionada?.nombre}</strong>
+  const avisoObra = !obraSeleccionada ? null
+    : obraGps?.id === obraSeleccionada.id
+      ? { bg: 'var(--green-dim)', borde: 'rgba(0,196,140,0.3)', icono: <MapPin size={18} className="flex-shrink-0" style={{ color: 'var(--green)' }} />,
+          texto: <>Te ubicamos en {nombreSel}.</> }
+    : distSeleccionada != null && distSeleccionada > RADIO_OBRA_M
+      ? { bg: 'var(--amber-dim)', borde: 'var(--amber)', icono: <AlertTriangle size={18} className="flex-shrink-0" style={{ color: 'var(--amber)' }} />,
+          texto: <>Estás a {formatDistancia(distSeleccionada)} de {nombreSel}. Si estás en otra obra, elígela en «Otra obra».</> }
+    : seleccionPor === 'unica' && geoInicial === undefined
+      ? { bg: 'var(--bg-card)', borde: 'var(--border)', icono: <Loader2 size={18} className="flex-shrink-0 animate-spin" style={{ color: 'var(--muted)' }} />,
+          texto: 'Buscando tu ubicación…' }
+    : seleccionPor === 'unica'
+      ? { bg: 'var(--amber-dim)', borde: 'var(--amber)', icono: <AlertTriangle size={18} className="flex-shrink-0" style={{ color: 'var(--amber)' }} />,
+          texto: <>¿Estás en {nombreSel}? Si estás en otra obra, elígela en «Otra obra».</> }
+    : null
+
+  const renderObra = (obra) => {
+    const selected = obraSeleccionada?.id === obra.id
+    const aqui = obraGps?.id === obra.id
+    return (
+      <button
+        key={obra.id}
+        onClick={() => elegirObra(obra)}
+        className="w-full text-left rounded-2xl p-4 transition-all duration-150 active:scale-[0.98]"
+        style={{
+          background: selected ? 'var(--amber)' : 'var(--bg-card)',
+          border: `1px solid ${selected ? 'var(--amber)' : 'var(--border)'}`,
+          boxShadow: selected ? '0 0 20px var(--amber-glow)' : 'none',
+        }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <p className="font-semibold text-sm" style={{ color: selected ? '#000' : 'var(--text)' }}>
+            {obra.nombre}
+          </p>
+          {aqui && (
+            <span className="flex items-center gap-1 text-[11px] font-semibold flex-shrink-0" style={{ color: selected ? '#000' : 'var(--green)' }}>
+              <MapPin size={12} /> Estás aquí
+            </span>
+          )}
+        </div>
+        {obra.direccion && (
+          <p className="text-[12px] mt-0.5" style={{ color: selected ? 'rgba(0,0,0,0.6)' : 'var(--muted)' }}>
+            {obra.direccion}
+          </p>
+        )}
+      </button>
+    )
+  }
 
   /* ── Loading inicial ─────────────────────── */
   if (initLoading) {
@@ -263,7 +378,19 @@ export default function Asistencia() {
 
         <div className="flex gap-3 mt-8 w-full max-w-xs">
           <button
-            onClick={() => { setStep('main'); setLastAction(null) }}
+            onClick={() => {
+              const eraSalida = lastAction.tipo === 'salida'
+              setStep('main')
+              setLastAction(null)
+              // Puede ir a otra obra después de salir: volver a ubicarlo
+              if (eraSalida) {
+                seleccionManual.current = false
+                setObraSeleccionada(null)
+                setSeleccionPor(null)
+                setVerOtras(false)
+                cargar()
+              }
+            }}
             className="btn-primary flex-1 justify-center"
           >
             Volver
@@ -378,41 +505,58 @@ export default function Asistencia() {
             <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text)' }}>
               ¿En qué obra estás?
             </p>
+            {avisoObra && (
+              <div
+                className="mb-3 rounded-2xl p-3 flex items-start gap-2.5 text-sm"
+                style={{ background: avisoObra.bg, border: `1px solid ${avisoObra.borde}`, color: 'var(--text)' }}
+              >
+                {avisoObra.icono}
+                <p className="flex-1">{avisoObra.texto}</p>
+              </div>
+            )}
             {obras.length === 0 ? (
               <p className="text-sm" style={{ color: 'var(--muted)' }}>No hay obras disponibles</p>
             ) : (
-              <div className="space-y-2">
-                {obras.map(obra => {
-                  const selected = obraSeleccionada?.id === obra.id
-                  return (
-                    <button
-                      key={obra.id}
-                      onClick={() => setObraSeleccionada(obra)}
-                      className="w-full text-left rounded-2xl p-4 transition-all duration-150 active:scale-[0.98]"
-                      style={{
-                        background: selected ? 'var(--amber)' : 'var(--bg-card)',
-                        border: `1px solid ${selected ? 'var(--amber)' : 'var(--border)'}`,
-                        boxShadow: selected ? '0 0 20px var(--amber-glow)' : 'none',
-                      }}
-                    >
-                      <p
-                        className="font-semibold text-sm"
-                        style={{ color: selected ? '#000' : 'var(--text)' }}
+              <>
+                <div className="space-y-2">
+                  {principales.map(renderObra)}
+                </div>
+                {otras.length > 0 && (
+                  <div className={principales.length ? 'mt-3' : ''}>
+                    {principales.length > 0 && (
+                      <button
+                        onClick={() => setVerOtras(v => !v)}
+                        className="btn-secondary w-full justify-center text-sm"
+                        style={{ minHeight: 48 }}
                       >
-                        {obra.nombre}
-                      </p>
-                      {obra.direccion && (
-                        <p
-                          className="text-[12px] mt-0.5"
-                          style={{ color: selected ? 'rgba(0,0,0,0.6)' : 'var(--muted)' }}
-                        >
-                          {obra.direccion}
-                        </p>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
+                        Otra obra <ChevronDown size={16} style={{ transform: mostrarOtras ? 'rotate(180deg)' : 'none', transition: 'transform 150ms' }} />
+                      </button>
+                    )}
+                    {mostrarOtras && (
+                      <div className={principales.length ? 'mt-3' : ''}>
+                        {otras.length > 6 && (
+                          <div className="relative mb-2">
+                            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} />
+                            <input
+                              className="input w-full"
+                              style={{ paddingLeft: 36 }}
+                              placeholder="Buscar obra"
+                              value={filtroOtras}
+                              onChange={e => setFiltroOtras(e.target.value)}
+                            />
+                          </div>
+                        )}
+                        <div className="space-y-2">
+                          {otrasFiltradas.map(renderObra)}
+                          {otrasFiltradas.length === 0 && (
+                            <p className="text-sm" style={{ color: 'var(--muted)' }}>Ninguna obra coincide</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
