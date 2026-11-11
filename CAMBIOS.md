@@ -561,3 +561,13 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Pedro ubicó las obras con Google Maps; confirmado que quedó bien. Mensaje de WhatsApp al cliente explicando el aviso «Obra sin ubicación»
 - Consulta del cliente: Horas y Costo vacíos en Asistencia = turnos de hoy aún sin salida (se calculan al marcar ME VOY); todos los días cerrados desde el 26-10 tienen horas y costo. Idea ofrecida, no hecha: mostrar «en curso · X h» en turnos abiertos
 - Sin cambios en la base de datos. Pendiente: VRION (antes hay que aplicar ahí los cambios de base pendientes); LO CURRO y LOS BRAVOS 803/807 sin dirección
+
+## 2026-11-10 — Marcar en la obra donde realmente está el trabajador — LISTO, SIN PUBLICAR
+- Problema: el kiosko solo mostraba las obras asignadas al trabajador; con una sola, la elegía sola y el turno quedaba en esa obra aunque ese día trabajara en otra
+- Ahora el kiosko muestra todas las obras en ejecución o pausadas de la empresa: las asignadas arriba y el resto en el botón «Otra obra» (con buscador si son más de 6)
+- El GPS del teléfono propone la obra a 300 m o menos («Estás aquí», aviso verde), aunque no esté asignada
+- Con una sola obra asignada y sin GPS que lo confirme, aviso amarillo «¿Estás en X?»; si el GPS lo ubica lejos, «Estás a X km de X»
+- Al marcar, la base de datos rechaza obras finalizadas, cotizadas no asignadas o de otra empresa (antes no se revisaba)
+- Cambio en la base de datos: migración 20261110120000_kiosko_obras_de_la_empresa (probada en una base local, no aplicada en producción)
+- Documento explicativo: https://claude.ai/artifact/DuJ4TQ8EQRSB8XfdRGYvzE
+- Pendiente: aplicar la migración en producción y publicar (`supabase db push --linked --yes && git push origin main`); probar un marcaje real; VRION (antes hay que aplicar ahí los cambios de base pendientes)
