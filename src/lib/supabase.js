@@ -37,6 +37,10 @@ export function setEmpresaId(id) {
   currentEmpresaId = id
 }
 
+export function getEmpresaId() {
+  return currentEmpresaId
+}
+
 
 // ── Projects ──────────────────────────────────────────────────
 export async function getObras() {

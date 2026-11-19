@@ -8,6 +8,7 @@ import {
 import Badge from '../components/ui/Badge'
 import FechasObra from '../components/ui/FechasObra'
 import Modal from '../components/ui/Modal'
+import MaterialesObra from '../components/materiales/MaterialesObra'
 import { coordsDesdeTexto, geocodificarDireccion, ubicacionActual } from '../lib/geo'
 import {
   getObraById, getGastos, getIngresos, getDocumentos,
@@ -924,6 +925,9 @@ export default function DetalleObra() {
           </div>
         )}
       </div>
+
+      {/* ── Materiales (pedidos) ─────────────────── */}
+      <MaterialesObra obraId={id} />
 
       {/* ── Documentos ───────────────────────────── */}
       {docs.length > 0 && (

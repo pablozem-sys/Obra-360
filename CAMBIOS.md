@@ -571,3 +571,12 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Cambio en la base de datos: migración 20261110120000_kiosko_obras_de_la_empresa (probada en una base local, no aplicada en producción)
 - Documento explicativo: https://claude.ai/artifact/DuJ4TQ8EQRSB8XfdRGYvzE
 - Pendiente: aplicar la migración en producción y publicar (`supabase db push --linked --yes && git push origin main`); probar un marcaje real; VRION (antes hay que aplicar ahí los cambios de base pendientes)
+
+## 2026-11-19 — Pedidos de materiales: lista «Por comprar» (Fase A) — LISTO, SIN PUBLICAR
+- Página nueva «Por comprar» (menú lateral y botón de carrito arriba en el celular), solo dueño y administrativo: pedidos de todas las obras ordenados por urgencia (atrasados en rojo, hoy, por fecha, sin fecha al final)
+- Se marcan varios pedidos como comprados de una vez (proveedor sugerido según la última compra del mismo material; fecha estimada de llegada opcional). Pestañas En camino y Recibidos (30 días). Botón «Pedido por fuera» para lo que se compró sin pedido
+- Formulario «Pedir materiales» (obra, materiales, ¿para cuándo?, nota) que avisa si la obra ya tiene pedidos abiertos de los últimos 7 días
+- En el detalle de cada obra, sección Materiales: Marcar llegó (todo o «faltó algo»: lo faltante vuelve a Por comprar), Adjuntar factura (foto/PDF), Registrar como egreso (abre el egreso con obra y proveedor; el monto lo pone el usuario), Cancelar
+- La IA/WhatsApp todavía no (Fase B). Nada crea egresos ni montos solo
+- Cambio en la base de datos: migración 20261119120000_solicitudes_material (3 tablas nuevas, columna expenses.solicitud_id, RLS por empresa); rollback en supabase/rollback/20261119120000_down.sql. Probado en base local (RLS cruzado entre empresas, flujo completo en ancho de celular); staging no se pudo usar
+- Pendiente: publicar junto con el kiosko del 10-11; VRION (antes hay que aplicar ahí los cambios de base pendientes)

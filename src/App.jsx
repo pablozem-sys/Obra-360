@@ -26,6 +26,7 @@ const Usuarios          = lazy(() => import('./pages/Usuarios'))
 const ResetPassword     = lazy(() => import('./pages/ResetPassword'))
 const BanosQuimicos     = lazy(() => import('./pages/BanosQuimicos'))
 const Gestion           = lazy(() => import('./pages/Gestion'))
+const PorComprar        = lazy(() => import('./pages/PorComprar'))
 const CotizadorList     = lazy(() => import('./pages/Cotizador/CotizadorList'))
 const CotizadorBuilder  = lazy(() => import('./pages/Cotizador/CotizadorBuilder'))
 const VistaCliente      = lazy(() => import('./pages/Cotizador/VistaCliente'))
@@ -140,6 +141,7 @@ export default function App() {
         <Route path="/documentos"       element={<Biblioteca />} />
         <Route path="/banos-quimicos"   element={<BanosQuimicos />} />
         <Route path="/gestion"          element={<Gestion />} />
+        <Route path="/por-comprar"      element={<ProtectedRoute roles={['dueno', 'administrativo']}><PorComprar /></ProtectedRoute>} />
         <Route path="/cotizador"        element={<CotizadorList />} />
         <Route path="/cotizador/:id"    element={<CotizadorBuilder />} />
         <Route path="/cotizador/:id/cliente" element={<VistaCliente />} />

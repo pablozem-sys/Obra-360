@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, Plus, ArrowDownCircle,
   BarChart3, Wallet, FolderOpen, Receipt,
-  Users, UserCog, LogOut, Sun, Moon, Droplets, ClipboardList, FileText, ShieldAlert
+  Users, UserCog, LogOut, Sun, Moon, Droplets, ClipboardList, FileText, ShieldAlert, ShoppingCart
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
@@ -22,6 +22,7 @@ const navAll = [
   { to: '/documentos',        label: 'Biblioteca',       icon: FolderOpen,      perm: null },
   { to: '/banos-quimicos',   label: 'Baños Químicos',   icon: Droplets,        perm: null },
   { to: '/gestion',           label: 'Gestión',          icon: ClipboardList,   perm: null },
+  { to: '/por-comprar',       label: 'Por comprar',      icon: ShoppingCart,    perm: null },
   { to: '/usuarios',          label: 'Usuarios',         icon: UserCog,         perm: 'editarTodo' },
 ]
 

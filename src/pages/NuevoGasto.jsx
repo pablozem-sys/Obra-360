@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Upload, CheckCircle2,
   MapPin, Camera, X, Loader2
@@ -22,6 +22,10 @@ const CATS_GAV = Object.entries(CATEGORIAS_GASTO)
 
 export default function NuevoGasto() {
   const navigate  = useNavigate()
+  const location  = useLocation()
+  // Desde un pedido de materiales ("Registrar como egreso"): obra y proveedor
+  // prellenados; el monto lo ingresa el usuario. Se guarda expenses.solicitud_id.
+  const desdeSolicitud = location.state?.solicitudId ? location.state : null
   const fileRef   = useRef()
   const { user }  = useAuth()
   const [step, setStep]         = useState(1)
@@ -40,8 +44,8 @@ export default function NuevoGasto() {
   const [tipoEgreso, setTipoEgreso] = useState('cdo')
 
   const [form, setForm] = useState({
-    obraId: '', archivo: null, archivoNombre: null,
-    monto: '', categoria: 'materiales', proveedor: '',
+    obraId: desdeSolicitud?.obraId || '', archivo: null, archivoNombre: null,
+    monto: '', categoria: desdeSolicitud?.categoria || 'materiales', proveedor: desdeSolicitud?.proveedor || '',
     fecha: new Date().toISOString().split('T')[0],
     medioPago: 'contado', plazoCredito: '', comentario: '',
   })
@@ -107,6 +111,7 @@ export default function NuevoGasto() {
         lng: geo?.lng ? parseFloat(geo.lng) : null,
         usuario_id: user?.id || null,
         estado: 'pendiente',
+        ...(desdeSolicitud && tipoEgreso !== 'gav' ? { solicitud_id: desdeSolicitud.solicitudId } : {}),
       }
       const nuevoGasto = await createGasto(gastoPayload)
 
@@ -165,6 +170,8 @@ export default function NuevoGasto() {
   const reset = () => {
     setSaved(false); setStep(1); setGeo(null); setArchivoFile(null); setSaveError(''); setDocUploadFailed(false); setTipoEgreso('cdo')
     setForm({ obraId:'', archivo:null, archivoNombre:null, monto:'', categoria:'materiales', proveedor:'', fecha: new Date().toISOString().split('T')[0], medioPago:'contado', plazoCredito:'', comentario:'' })
+    // El siguiente egreso ya no viene del pedido de materiales.
+    if (desdeSolicitud) navigate(location.pathname, { replace: true, state: null })
   }
 
   const selectedObra = obras.find(o => o.id === form.obraId)

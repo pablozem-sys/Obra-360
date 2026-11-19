@@ -1,8 +1,8 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, NavLink } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import BottomNav from './BottomNav'
 import AsistenteChat from '../AsistenteChat'
-import { Building2 } from 'lucide-react'
+import { Building2, ShoppingCart } from 'lucide-react'
 import { BRAND_NAME, ASISTENTE_HABILITADO } from '../../lib/helpers'
 
 export default function AppLayout() {
@@ -12,7 +12,7 @@ export default function AppLayout() {
 
       {/* Mobile top bar */}
       <header
-        className="lg:hidden sticky z-20 px-4 py-3 flex items-center"
+        className="lg:hidden sticky z-20 px-4 py-1.5 flex items-center justify-between"
         style={{
           top: 'var(--env-banner-h)',
           background: 'var(--bg-header)',
@@ -31,6 +31,11 @@ export default function AppLayout() {
             <span style={{ color: 'var(--amber)' }}>{BRAND_NAME}</span>
           </div>
         </div>
+        <NavLink to="/por-comprar" aria-label="Por comprar"
+          className="flex items-center justify-center rounded-xl"
+          style={({ isActive }) => ({ width: 44, height: 44, color: isActive ? 'var(--amber)' : 'var(--muted)' })}>
+          <ShoppingCart size={20} />
+        </NavLink>
       </header>
 
       {/* Main */}
