@@ -29,6 +29,12 @@ import {
   logUsoAsistente,
 } from "../_shared/asistente-tools.ts";
 import { calcularNextRunAt } from "../_shared/recordatorios.ts";
+import {
+  type MatEstado, type PropuestaMaterial, type Acceso,
+  TOOLS_MATERIALES, prepararCrearSolicitud, consultarSolicitudes, prepararMarcarLlegada,
+  prepararFactura, ejecutarMaterial, seccionPromptMateriales,
+} from "./materiales.ts";
+import { esSiMaterial, esNoMaterial, materialesHabilitado } from "./materiales-logica.ts";
 
 const MODEL = Deno.env.get("ANTHROPIC_MODEL") || "claude-opus-5";
 const MAX_TOOL_ROUNDS = 4;
@@ -95,7 +101,9 @@ type PropuestaTarea =
 
 type TareaMostrada = { id: string; tarea: string; obraNombre: string; status: string };
 
-type Contexto = { tareas_mostradas?: TareaMostrada[] } & Partial<PropuestaTarea>;
+// mat / mat_propuesta: pedidos de materiales (ver materiales.ts). Se preservan
+// en cada guardado para no perder la última consulta ni el borrador.
+type Contexto = { tareas_mostradas?: TareaMostrada[]; mat?: MatEstado; mat_propuesta?: PropuestaMaterial | null } & Partial<PropuestaTarea>;
 
 type SesionCargada = {
   mensajes: Anthropic.MessageParam[];
@@ -683,6 +691,7 @@ async function procesarMensaje(
   hoy: string,
   waPhoneId: string,
   waToken: string,
+  imagen: { id: string } | null = null,
 ) {
   let acceso;
   try {
@@ -700,6 +709,72 @@ async function procesarMensaje(
   }
 
   const sesion = await cargarSesion(supabase, from);
+  const matHabilitado = materialesHabilitado(from, Deno.env.get("MATERIALES_WHATSAPP_PHONES"));
+  let mat: MatEstado = sesion.contexto.mat ?? {};
+  const accesoMat: Acceso = acceso;
+
+  // ── Foto (factura de un pedido de materiales) ──
+  if (imagen) {
+    if (!matHabilitado) {
+      await enviarWhatsApp(from, "Por ahora solo puedo leer mensajes de texto.", waPhoneId, waToken);
+      return;
+    }
+    const r = prepararFactura(imagen.id, mat);
+    await enviarWhatsApp(from, r.forzar, waPhoneId, waToken);
+    await guardarSesion(
+      supabase, from, acceso.whatsappUserId,
+      [...sesion.mensajes, { role: "user", content: "[foto]" }, { role: "assistant", content: r.forzar }],
+      r.propuesta ? "esperando_confirmacion_material" : "idle",
+      { tareas_mostradas: sesion.contexto.tareas_mostradas ?? [], mat, mat_propuesta: r.propuesta ?? null },
+    );
+    return;
+  }
+
+  // ── Confirmación pendiente de materiales: SÍ/NO verificado por código ──
+  // (lista cerrada: si, sí, ok, dale, ya, listo — mensaje completo). Otro
+  // texto = corrección: la propuesta se cancela y el modelo re-interpreta.
+  let matPendienteCorreccion: PropuestaMaterial | null = null;
+  if (sesion.estado === "esperando_confirmacion_material" && sesion.contexto.mat_propuesta) {
+    const prop = sesion.contexto.mat_propuesta;
+    const si = esSiMaterial(texto);
+    const no = esNoMaterial(texto);
+    if (si || no) {
+      let respuesta: string;
+      if (si) {
+        const r = await ejecutarMaterial(supabase, accesoMat, prop, mat, waToken);
+        respuesta = r.texto; mat = r.mat;
+      } else {
+        respuesta = prop.accion === "adjuntar_factura"
+          ? "Ok, no la guardé. Dime de qué pedido es y mándala de nuevo."
+          : "Listo, no se guardó nada.";
+      }
+      // Pedidos de otras obras del mismo mensaje: se proponen de a uno.
+      let estado = "idle";
+      let siguiente: PropuestaMaterial | null = null;
+      if (prop.accion === "crear_solicitud_material" && (mat.cola ?? []).length > 0) {
+        const [primero, ...resto] = mat.cola!;
+        mat = { ...mat, cola: resto, borrador: null };
+        const r2 = await prepararCrearSolicitud(supabase, accesoMat, primero, mat, hoy);
+        mat = r2.mat;
+        respuesta += "\n\n" + (r2.forzar ?? "Falta información del siguiente pedido: " + r2.mensaje.split("\n")[0]);
+        if (r2.propuesta) { siguiente = r2.propuesta; estado = "esperando_confirmacion_material"; }
+      }
+      await enviarWhatsApp(from, respuesta, waPhoneId, waToken);
+      await guardarSesion(
+        supabase, from, acceso.whatsappUserId,
+        [...sesion.mensajes, { role: "user", content: texto }, { role: "assistant", content: respuesta }],
+        estado,
+        { tareas_mostradas: sesion.contexto.tareas_mostradas ?? [], mat, mat_propuesta: siguiente },
+      );
+      return;
+    }
+    if (prop.accion === "crear_solicitud_material") {
+      matPendienteCorreccion = prop;
+      // la corrección cuenta como texto del pedido (por si termina en por_revisar)
+      mat = { ...mat, borrador: { project_id: prop.project_id, obra_nombre: prop.obra_nombre, items: prop.items, fecha_necesaria: prop.fecha_necesaria, fecha_preguntada: true, textos: prop.texto_original ? [prop.texto_original] : [], fallos: prop.intentos } };
+    }
+    sesion.estado = "idle";
+  }
 
   // ── Confirmación pendiente: la ejecución SIEMPRE se resuelve 100% por
   // código, nunca por el modelo — esto no cambia. Lo que sí admite ahora
@@ -724,7 +799,7 @@ async function procesarMensaje(
         supabase, from, acceso.whatsappUserId,
         [...sesion.mensajes, { role: "user", content: texto }, { role: "assistant", content: respuesta }],
         "idle",
-        { tareas_mostradas: sesion.contexto.tareas_mostradas ?? [] },
+        { tareas_mostradas: sesion.contexto.tareas_mostradas ?? [], mat },
       );
       return;
     }
@@ -733,20 +808,27 @@ async function procesarMensaje(
     // pendiente (nunca queda una ejecución colgada) y se sigue el flujo
     // normal de abajo con estado ya en 'idle'.
     sesion.estado = "idle";
-    sesion.contexto = { tareas_mostradas: sesion.contexto.tareas_mostradas ?? [] };
+    sesion.contexto = { tareas_mostradas: sesion.contexto.tareas_mostradas ?? [], mat };
   }
 
   const toolsBase = [
     ...TOOLS_BUSQUEDA, TOOL_BUSCAR_TAREAS, TOOL_CREAR_TAREA, TOOL_CAMBIAR_ESTADO_TAREA, TOOL_ELIMINAR_TAREA,
     TOOL_CREAR_RECORDATORIO, TOOL_LISTAR_RECORDATORIOS, TOOL_PAUSAR_RECORDATORIO, TOOL_REACTIVAR_RECORDATORIO,
   ];
-  const toolsPermitidas = acceso.rol === "dueno" ? [...toolsBase, TOOL_RESUMEN_FINANCIERO] : toolsBase;
+  const toolsRol = acceso.rol === "dueno" ? [...toolsBase, TOOL_RESUMEN_FINANCIERO] : toolsBase;
+  // Materiales: solo dueño/administrativo (resolverAcceso ya excluye al resto)
+  // y solo números habilitados en MATERIALES_WHATSAPP_PHONES.
+  const toolsPermitidas = matHabilitado ? [...toolsRol, ...TOOLS_MATERIALES] : toolsRol;
   const nombresPermitidos = new Set(toolsPermitidas.map((t) => t.name));
 
   const messages: Anthropic.MessageParam[] = [...sesion.mensajes, { role: "user", content: texto }];
   let respuestaTexto = "";
   let tareasMostradas: TareaMostrada[] = sesion.contexto.tareas_mostradas ?? [];
   let propuestaPendiente: PropuestaTarea | null = null;
+  let matPropuesta: PropuestaMaterial | null = null;
+  let crearLlamado = false; // una solicitud por turno; las demás obras van a la cola
+  let respuestaForzada: string | null = null; // texto exacto que manda el sistema (confirmaciones de materiales)
+  const extraPrompt = matHabilitado ? seccionPromptMateriales(hoy, matPendienteCorreccion) : "";
   let inputTokens = 0;
   let outputTokens = 0;
 
@@ -755,7 +837,7 @@ async function procesarMensaje(
       const resp = await anthropic.messages.create({
         model: MODEL,
         max_tokens: 1024,
-        system: systemPromptWhatsApp(hoy, acceso.nombreUsuario, acceso.rol, acceso.empresaNombre, sesion.esNueva, toolsPermitidas),
+        system: systemPromptWhatsApp(hoy, acceso.nombreUsuario, acceso.rol, acceso.empresaNombre, sesion.esNueva, toolsPermitidas) + extraPrompt,
         tools: toolsPermitidas,
         messages,
       });
@@ -778,6 +860,48 @@ async function procesarMensaje(
           // No debería pasar (la tool ni se expuso al modelo) — defensa extra
           // por si el rol se resolvió a último momento distinto de lo esperado.
           toolResults.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: "Tool no disponible para tu rol." });
+          continue;
+        }
+
+        // ── Materiales: propuestas (nunca escriben) y consulta ──
+        if (tu.name === "crear_solicitud_material") {
+          const input = tu.input as Record<string, unknown>;
+          if (crearLlamado) {
+            // otra obra en el mismo mensaje: se confirma después del primero
+            mat = { ...mat, cola: [...(mat.cola ?? []), input] };
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify({ mensaje: "En cola: se confirma después del primer pedido." }) });
+            continue;
+          }
+          crearLlamado = true;
+          try {
+            const r = await prepararCrearSolicitud(supabase, accesoMat, input, mat, hoy);
+            mat = r.mat;
+            if (r.propuesta) matPropuesta = r.propuesta;
+            if (r.forzar) respuestaForzada = r.forzar;
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify({ mensaje: r.mensaje }) });
+          } catch (e) {
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: `Error: ${String(e)}` });
+          }
+          continue;
+        }
+        if (tu.name === "consultar_solicitudes_material") {
+          try {
+            const r = await consultarSolicitudes(supabase, accesoMat, tu.input as Record<string, unknown>, mat, hoy);
+            mat = r.mat;
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(r.result) });
+          } catch (e) {
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: `Error consultando pedidos: ${String(e)}` });
+          }
+          continue;
+        }
+        if (tu.name === "marcar_llegada") {
+          try {
+            const r = await prepararMarcarLlegada(supabase, accesoMat, tu.input as Record<string, unknown>, mat);
+            if (r.propuesta) { matPropuesta = r.propuesta; respuestaForzada = r.forzar ?? null; }
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify({ mensaje: r.mensaje }) });
+          } catch (e) {
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: `Error: ${String(e)}` });
+          }
           continue;
         }
 
@@ -846,6 +970,9 @@ async function procesarMensaje(
       }
       messages.push({ role: "user", content: toolResults });
 
+      // Confirmación de materiales / por_revisar: el texto lo pone el sistema.
+      if (respuestaForzada) break;
+
       if (ronda === MAX_TOOL_ROUNDS - 1) {
         respuestaTexto = "No pude terminar de resolver la pregunta — probá acotarla más (con obra, fecha o proveedor).";
       }
@@ -857,16 +984,21 @@ async function procesarMensaje(
 
   await logUsoAsistente(supabase, "whatsapp", inputTokens, outputTokens, acceso.empresaId);
 
-  const respuestaFinal = respuestaTexto || "No pude generar una respuesta. Probá de nuevo.";
+  const respuestaFinal = respuestaForzada
+    ? (mat.cola?.length ? `${respuestaForzada}\n\n(Después te muestro el pedido de la otra obra.)` : respuestaForzada)
+    : (respuestaTexto || "No pude generar una respuesta. Probá de nuevo.");
   await enviarWhatsApp(from, respuestaFinal, waPhoneId, waToken);
 
   // Guardar el intercambio limpio (solo texto) en la sesión — nunca los
   // bloques tool_use/tool_result de la ronda, ver comentario arriba.
-  const nuevoContexto: Contexto = { tareas_mostradas: tareasMostradas, ...(propuestaPendiente ?? {}) };
+  // Una propuesta de materiales tiene prioridad (su texto es el que vio el usuario).
+  const nuevoContexto: Contexto = matPropuesta
+    ? { tareas_mostradas: tareasMostradas, mat, mat_propuesta: matPropuesta }
+    : { tareas_mostradas: tareasMostradas, mat, ...(propuestaPendiente ?? {}) };
   await guardarSesion(
     supabase, from, acceso.whatsappUserId,
     [...sesion.mensajes, { role: "user", content: texto }, { role: "assistant", content: respuestaFinal }],
-    propuestaPendiente ? "esperando_confirmacion_tarea" : "idle",
+    matPropuesta ? "esperando_confirmacion_material" : propuestaPendiente ? "esperando_confirmacion_tarea" : "idle",
     nuevoContexto,
   );
 }
@@ -910,7 +1042,7 @@ Deno.serve(async (req: Request) => {
     return new Response("Body inválido", { status: 400 });
   }
 
-  const mensajes: Array<{ from: string; id: string; texto: string | null }> = [];
+  const mensajes: Array<{ from: string; id: string; texto: string | null; imagen: { id: string } | null }> = [];
   for (const entry of payload?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
       for (const msg of change?.value?.messages ?? []) {
@@ -918,6 +1050,9 @@ Deno.serve(async (req: Request) => {
           from: String(msg.from),
           id: String(msg.id),
           texto: msg.type === "text" ? String(msg.text?.body ?? "") : null,
+          // Foto o PDF (factura de un pedido de materiales)
+          imagen: msg.type === "image" && msg.image?.id ? { id: String(msg.image.id) }
+            : msg.type === "document" && msg.document?.id ? { id: String(msg.document.id) } : null,
         });
       }
     }
@@ -943,6 +1078,10 @@ Deno.serve(async (req: Request) => {
   for (const m of mensajes) {
     if (await yaProcesado(supabase, m.id)) {
       console.log(`whatsapp-agente: mensaje ${m.id} ya procesado, ignorando reintento`);
+      continue;
+    }
+    if (m.imagen) {
+      await procesarMensaje(supabase, anthropic, m.from, "", hoy, waPhoneId, waToken, m.imagen);
       continue;
     }
     if (m.texto === null) {

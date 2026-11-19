@@ -580,3 +580,13 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - La IA/WhatsApp todavía no (Fase B). Nada crea egresos ni montos solo
 - Cambio en la base de datos: migración 20261119120000_solicitudes_material (3 tablas nuevas, columna expenses.solicitud_id, RLS por empresa); rollback en supabase/rollback/20261119120000_down.sql. Probado en base local (RLS cruzado entre empresas, flujo completo en ancho de celular); staging no se pudo usar
 - Pendiente: publicar junto con el kiosko del 10-11; VRION (antes hay que aplicar ahí los cambios de base pendientes)
+
+## 2026-11-19 — Pedidos de materiales por WhatsApp (Fase B) — LISTO, SIN PUBLICAR
+- La Fase A (lista «Por comprar» en la app) quedó publicada hoy en producción junto con el kiosko del 10-11
+- El asistente de WhatsApp entiende pedidos con faltas («pa candelaria 1 palet de sement, 4 mayas y 8 sacos de yezo pa mañana»), muestra el pedido corregido y SOLO lo guarda si la persona responde SÍ (si, sí, ok, dale, ya, listo). NO = no se guarda; cualquier otro texto = corrección y vuelve a mostrarlo
+- Si falta algo pregunta solo eso; la fecha la pregunta una vez. Si la obra no calza, muestra las obras activas numeradas. Avisa si la obra ya tiene pedidos abiertos de los últimos 7 días. Varias obras en un mensaje = un pedido por obra, confirmados de a uno
+- Si en 3 intentos no entiende, no inventa: deja el mensaje «por revisar» en la lista de la Coni
+- «¿Se compró lo de X?» responde el estado. «Llegó todo / faltó X» marca la llegada (con confirmación). Una foto después de un pedido se guarda como factura de ese pedido (con confirmación). Nunca crea egresos ni montos
+- Solo dueño y administrativo; al principio solo para el número de Pedro (variable MATERIALES_WHATSAPP_PHONES)
+- Cambio en la base de datos: migración 20261119150000_whatsapp_materiales (estado nuevo de la sesión + 2 funciones solo para el bot); rollback en supabase/rollback/20261119150000_down.sql
+- Probado de punta a punta en una base local con el bot simulado (sin Meta ni IA real). Pendiente: probar con WhatsApp real (Pedro); abrirlo para Felipe y Andrés; VRION
