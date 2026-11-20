@@ -562,7 +562,7 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Consulta del cliente: Horas y Costo vacíos en Asistencia = turnos de hoy aún sin salida (se calculan al marcar ME VOY); todos los días cerrados desde el 26-10 tienen horas y costo. Idea ofrecida, no hecha: mostrar «en curso · X h» en turnos abiertos
 - Sin cambios en la base de datos. Pendiente: VRION (antes hay que aplicar ahí los cambios de base pendientes); LO CURRO y LOS BRAVOS 803/807 sin dirección
 
-## 2026-11-10 — Marcar en la obra donde realmente está el trabajador — LISTO, SIN PUBLICAR
+## 2026-11-10 — Marcar en la obra donde realmente está el trabajador — PUBLICADO 19-11
 - Problema: el kiosko solo mostraba las obras asignadas al trabajador; con una sola, la elegía sola y el turno quedaba en esa obra aunque ese día trabajara en otra
 - Ahora el kiosko muestra todas las obras en ejecución o pausadas de la empresa: las asignadas arriba y el resto en el botón «Otra obra» (con buscador si son más de 6)
 - El GPS del teléfono propone la obra a 300 m o menos («Estás aquí», aviso verde), aunque no esté asignada
@@ -572,7 +572,7 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Documento explicativo: https://claude.ai/artifact/DuJ4TQ8EQRSB8XfdRGYvzE
 - Pendiente: aplicar la migración en producción y publicar (`supabase db push --linked --yes && git push origin main`); probar un marcaje real; VRION (antes hay que aplicar ahí los cambios de base pendientes)
 
-## 2026-11-19 — Pedidos de materiales: lista «Por comprar» (Fase A) — LISTO, SIN PUBLICAR
+## 2026-11-19 — Pedidos de materiales: lista «Por comprar» (Fase A) — PUBLICADO 19-11
 - Página nueva «Por comprar» (menú lateral y botón de carrito arriba en el celular), solo dueño y administrativo: pedidos de todas las obras ordenados por urgencia (atrasados en rojo, hoy, por fecha, sin fecha al final)
 - Se marcan varios pedidos como comprados de una vez (proveedor sugerido según la última compra del mismo material; fecha estimada de llegada opcional). Pestañas En camino y Recibidos (30 días). Botón «Pedido por fuera» para lo que se compró sin pedido
 - Formulario «Pedir materiales» (obra, materiales, ¿para cuándo?, nota) que avisa si la obra ya tiene pedidos abiertos de los últimos 7 días
@@ -581,7 +581,7 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Cambio en la base de datos: migración 20261119120000_solicitudes_material (3 tablas nuevas, columna expenses.solicitud_id, RLS por empresa); rollback en supabase/rollback/20261119120000_down.sql. Probado en base local (RLS cruzado entre empresas, flujo completo en ancho de celular); staging no se pudo usar
 - Pendiente: publicar junto con el kiosko del 10-11; VRION (antes hay que aplicar ahí los cambios de base pendientes)
 
-## 2026-11-19 — Pedidos de materiales por WhatsApp (Fase B) — LISTO, SIN PUBLICAR
+## 2026-11-19 — Pedidos de materiales por WhatsApp (Fase B) — PUBLICADO 19-11
 - La Fase A (lista «Por comprar» en la app) quedó publicada hoy en producción junto con el kiosko del 10-11
 - El asistente de WhatsApp entiende pedidos con faltas («pa candelaria 1 palet de sement, 4 mayas y 8 sacos de yezo pa mañana»), muestra el pedido corregido y SOLO lo guarda si la persona responde SÍ (si, sí, ok, dale, ya, listo). NO = no se guarda; cualquier otro texto = corrección y vuelve a mostrarlo
 - Si falta algo pregunta solo eso; la fecha la pregunta una vez. Si la obra no calza, muestra las obras activas numeradas. Avisa si la obra ya tiene pedidos abiertos de los últimos 7 días. Varias obras en un mensaje = un pedido por obra, confirmados de a uno
@@ -590,3 +590,10 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Solo dueño y administrativo; al principio solo para el número de Pedro (variable MATERIALES_WHATSAPP_PHONES)
 - Cambio en la base de datos: migración 20261119150000_whatsapp_materiales (estado nuevo de la sesión + 2 funciones solo para el bot); rollback en supabase/rollback/20261119150000_down.sql
 - Probado de punta a punta en una base local con el bot simulado (sin Meta ni IA real). Pendiente: probar con WhatsApp real (Pedro); abrirlo para Felipe y Andrés; VRION
+
+## 2026-11-19/20 — Publicación de materiales + llave de la IA
+- Publicado en producción: kiosko «marcar en la obra donde está» (migración 20261110), Por comprar (20261119120000) y WhatsApp de materiales (20261119150000 + función whatsapp-agente). VRION no
+- El bot respondía «El asistente no pudo responder» para todos: la llave de Anthropic guardada en VAION ya no era válida (error 401, no relacionado con este cambio). Pedro creó una nueva y quedó guardada (verificada contra Anthropic antes de guardarla). También afectaba al asistente de búsqueda de la app
+- Pedidos de materiales por WhatsApp abiertos para todos los dueños/administrativos con número registrado (MATERIALES_WHATSAPP_PHONES=*)
+- Costo estimado del bot: ~US$0,025–0,03 por mensaje (Claude Sonnet 5, ~11 mil tokens de entrada por mensaje); las respuestas no las cobra Meta, solo las plantillas (resumen diario). Se le comunicó al cliente que está incluido, sin costo extra. Idea no hecha: caché de instrucciones para bajar el costo a ~la mitad
+- Pendiente: confirmar una conversación completa de materiales en producción con la llave nueva; la Coni no tiene número registrado en el bot (falta número + correo y agregarla en Meta, van 3 de 5 números de prueba); Pedro no veía «Por comprar» (versión guardada en el teléfono: cerrar y reabrir la app); el resumen diario de tareas rechaza su aviso automático cada 5 min (el secreto en Vault no calza con CRON_SHARED_SECRET) → probablemente no se están enviando; VRION
