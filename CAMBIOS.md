@@ -597,3 +597,8 @@ Pedido del cliente: si un trabajador es derivado a una obra distinta a las que t
 - Pedidos de materiales por WhatsApp abiertos para todos los dueños/administrativos con número registrado (MATERIALES_WHATSAPP_PHONES=*)
 - Costo estimado del bot: ~US$0,025–0,03 por mensaje (Claude Sonnet 5, ~11 mil tokens de entrada por mensaje); las respuestas no las cobra Meta, solo las plantillas (resumen diario). Se le comunicó al cliente que está incluido, sin costo extra. Idea no hecha: caché de instrucciones para bajar el costo a ~la mitad
 - Pendiente: confirmar una conversación completa de materiales en producción con la llave nueva; la Coni no tiene número registrado en el bot (falta número + correo y agregarla en Meta, van 3 de 5 números de prueba); Pedro no veía «Por comprar» (versión guardada en el teléfono: cerrar y reabrir la app); el resumen diario de tareas rechaza su aviso automático cada 5 min (el secreto en Vault no calza con CRON_SHARED_SECRET) → probablemente no se están enviando; VRION
+
+## 2026-12-01 — Resumen diario de tareas: revisión
+- El diagnóstico del 19/20-11 estaba equivocado: el secreto del aviso automático SÍ calza (Vault y CRON_SHARED_SECRET tienen el mismo hash) y las llamadas cada 5 min responden 200
+- El motivo por el que no llega ningún resumen: nadie lo ha activado (la tabla whatsapp_reminders está vacía). Se activa escribiéndole al bot, p. ej. «recuérdame mis tareas todos los días a las 08:00», y respondiendo SÍ
+- Sin cambios de código ni de base. Pendiente: activarlo en un número real y confirmar que llega (si no llega, revisar que la plantilla «resumen_tareas_diario» esté aprobada en Meta)
