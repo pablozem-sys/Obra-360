@@ -318,7 +318,7 @@ export default function CuentasPagar() {
       </div>
 
       {/* Resumen */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="card p-4">
           <div className="flex items-center gap-2 mb-2">
             <Clock size={13} style={{ color: 'var(--amber)' }} />
