@@ -58,7 +58,9 @@ export default function FlujoCaja() {
 
   const totalIngresos    = data.reduce((s, d) => s + d.ingresos, 0)
   const totalEgresos     = data.reduce((s, d) => s + d.egresos, 0)
-  const saldoProyectado  = data[data.length - 1]?.saldo ?? 0
+  // Mismo rango que las tarjetas de Ingresos y Egresos (antes mostraba solo el
+  // último período, que al inicio de mes casi siempre sale negativo).
+  const saldoProyectado  = totalIngresos - totalEgresos
   const alertaCaja       = data.some(d => d.saldo < 0)
 
   if (loading) return (
