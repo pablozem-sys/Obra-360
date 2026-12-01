@@ -50,6 +50,9 @@ export default function FlujoCaja() {
         ingresos: r.ingresos ?? 0,
         egresos:  r.egresos ?? 0,
         saldo:    (r.ingresos ?? 0) - (r.egresos ?? 0),
+        enCurso:  view === 'mensual'
+          ? String(r.mes).slice(0, 7) === new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit' }).format(new Date())
+          : Date.now() - new Date(r.semana).getTime() < 7 * 24 * 3600 * 1000,
       })))
     }).finally(() => { clearTimeout(t); setLoading(false) })
   }, [view])
@@ -61,7 +64,9 @@ export default function FlujoCaja() {
   // Mismo rango que las tarjetas de Ingresos y Egresos (antes mostraba solo el
   // último período, que al inicio de mes casi siempre sale negativo).
   const saldoProyectado  = totalIngresos - totalEgresos
-  const alertaCaja       = data.some(d => d.saldo < 0)
+  // El período en curso está incompleto: al inicio de mes casi siempre sale
+  // negativo y disparaba la alerta sin motivo.
+  const alertaCaja       = data.some(d => !d.enCurso && d.saldo < 0)
 
   if (loading) return (
     <div className="flex items-center justify-center min-h-[60vh]">
