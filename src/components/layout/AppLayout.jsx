@@ -40,7 +40,7 @@ export default function AppLayout() {
 
       {/* Main */}
       <main className="lg:ml-60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-8 page-enter">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-40 lg:pb-24 page-enter">
           <Outlet />
         </div>
       </main>
