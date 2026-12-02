@@ -371,7 +371,7 @@ export default function CuentasPagar() {
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
                 {['Fecha toma', 'Proveedor / Obra', 'Monto', 'Plazo', 'Vencimiento', 'Factura', 'Estado', ''].map(h => (
-                  <th key={h} className="text-left px-5 py-3"
+                  <th key={h} className="text-left px-3 py-3"
                     style={{ fontSize: 10, fontFamily: 'Unbounded', fontWeight: 600, color: 'var(--subtle)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                     {h}
                   </th>
@@ -384,24 +384,24 @@ export default function CuentasPagar() {
                 const cat = CATEGORIAS_GASTO[c.categoria]
                 return (
                   <tr key={c.id} className="table-row">
-                    <td className="px-5 py-3.5">
-                      <span className="num text-[12px]" style={{ color: 'var(--muted)' }}>{c.fecha ?? '—'}</span>
+                    <td className="px-3 py-3.5">
+                      <span className="num text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{c.fecha ?? '—'}</span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>{c.proveedor ?? '—'}</p>
                       <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
                         {c.projects?.nombre ?? 'Sin obra'} · {cat?.label ?? c.categoria}
                       </p>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       <span className="num text-sm font-semibold" style={{ color: 'var(--text)' }}>{formatCLP(c.monto)}</span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       <span className="num text-[12px]" style={{ color: 'var(--muted)' }}>
                         {c.plazo_credito ? `${c.plazo_credito} ${c.plazo_credito === 1 ? 'mes' : 'meses'}` : '—'}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       <span
                         className="num text-[12px] font-medium"
                         style={{ color: c.estadoDerived === 'vencido' ? 'var(--red)' : c.estadoDerived === 'proximo' ? 'var(--orange)' : 'var(--muted)' }}
@@ -412,7 +412,7 @@ export default function CuentasPagar() {
                         <p className="text-[10px] mt-0.5" style={{ color: 'var(--subtle)', fontFamily: 'Unbounded' }}>MANUAL</p>
                       )}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       {c.documento_url ? (
                         <button
                           onClick={() => abrirDocumento(c.documento_url)}
@@ -426,7 +426,7 @@ export default function CuentasPagar() {
                         <span className="text-[11px]" style={{ color: 'var(--subtle)' }}>—</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5">
                       <span
                         className="px-2.5 py-1 rounded-lg text-[10px] font-bold"
                         style={{ fontFamily: 'Unbounded', background: est.bg, color: est.color, border: `1px solid ${est.border}` }}
@@ -434,8 +434,8 @@ export default function CuentasPagar() {
                         {est.label}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
+                    <td className="px-3 py-3.5">
+                      <div className="flex items-center gap-3 whitespace-nowrap">
                         {c.estadoDerived !== 'pagado' ? (
                           <button
                             onClick={() => marcarPagado(c.id)}
@@ -458,11 +458,12 @@ export default function CuentasPagar() {
                         {c.estadoDerived !== 'pagado' && (
                           <button
                             onClick={() => setEditando(c)}
-                            className="flex items-center gap-1 text-xs font-semibold transition-colors"
-                            style={{ color: 'var(--muted)', fontFamily: 'Unbounded' }}
+                            aria-label="Editar crédito"
+                            title="Editar crédito"
+                            className="p-1.5 rounded-lg transition-colors hover:bg-[var(--bg-surface)]"
+                            style={{ color: 'var(--muted)' }}
                           >
-                            <Pencil size={11} />
-                            Editar
+                            <Pencil size={13} />
                           </button>
                         )}
                       </div>
