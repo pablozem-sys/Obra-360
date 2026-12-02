@@ -39,11 +39,12 @@ export function horasBaseJornada(fecha) {
 
 export function formatCLP(amount) {
   if (amount == null) return '—'
+  // es-CL formatea los negativos como "$-1.234"; se lleva el signo adelante: "-$1.234".
   return new Intl.NumberFormat('es-CL', {
     style: 'currency',
     currency: 'CLP',
     minimumFractionDigits: 0,
-  }).format(amount)
+  }).format(amount).replace(/^\$-/, '-$')
 }
 
 export function formatDate(dateStr) {
