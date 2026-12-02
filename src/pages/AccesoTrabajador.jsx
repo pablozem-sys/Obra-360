@@ -137,6 +137,7 @@ export default function AccesoTrabajador() {
           <button
             onClick={handleDelete}
             disabled={verifying || pin.length === 0}
+            aria-label="Borrar último dígito"
             className="rounded-2xl h-16 flex items-center justify-center transition-all duration-100 active:scale-95 disabled:opacity-30"
             style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
           >

@@ -428,6 +428,8 @@ export default function Dashboard() {
                         <div className="flex items-center gap-1">
                           <button
                             onClick={e => { e.stopPropagation(); openEditGasto(g) }}
+                            aria-label="Editar egreso"
+                            title="Editar egreso"
                             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
                             style={{ color: 'var(--muted)' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--amber)' }}
@@ -437,6 +439,8 @@ export default function Dashboard() {
                           </button>
                           <button
                             onClick={e => { e.stopPropagation(); setConfirmDelGasto(g) }}
+                            aria-label="Eliminar egreso"
+                            title="Eliminar egreso"
                             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
                             style={{ color: 'var(--muted)' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,69,96,0.08)'; e.currentTarget.style.color = 'var(--red)' }}

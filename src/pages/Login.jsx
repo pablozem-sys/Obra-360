@@ -97,8 +97,9 @@ export default function Login() {
           marginBottom: 12,
         }}>
           <div className="mb-4">
-            <label className="label">Correo electrónico</label>
+            <label className="label" htmlFor="login-email">Correo electrónico</label>
             <input
+              id="login-email"
               type="email"
               className="input"
               placeholder="usuario@empresa.cl"
@@ -110,9 +111,10 @@ export default function Login() {
           </div>
 
           <div>
-            <label className="label">Contraseña</label>
+            <label className="label" htmlFor="login-pass">Contraseña</label>
             <div className="relative">
               <input
+                id="login-pass"
                 type={show ? 'text' : 'password'}
                 className="input pr-12"
                 style={{ fontFamily: 'DM Mono, monospace', letterSpacing: pass ? '0.18em' : 'normal', fontSize: 14 }}
@@ -123,7 +125,9 @@ export default function Login() {
                 autoComplete="current-password"
               />
               <button
+                type="button"
                 onClick={() => setShow(s => !s)}
+                aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 className="absolute right-3 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--muted)' }}
               >
