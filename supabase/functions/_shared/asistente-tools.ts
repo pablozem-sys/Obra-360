@@ -13,7 +13,15 @@
 import type Anthropic from "npm:@anthropic-ai/sdk@0.68";
 
 export const MAX_ROWS = 50;
-export const MAX_SUM_ROWS = 5000; // tope de seguridad para sumar_egresos, no de negocio
+const PAGINA_SUMA = 1000; // PostgREST corta cada respuesta en max_rows (1000) sin avisar
+
+// Fecha de hoy (YYYY-MM-DD) en Chile. toISOString() da la fecha UTC, que de
+// noche en Chile ya es la de mañana.
+export function hoyChile(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(ahora);
+}
 
 // `attendance.entrada` es timestamptz (UTC en la base) — nunca devolverlo
 // crudo a un modelo, el modelo no convierte huso horario de forma
@@ -327,51 +335,61 @@ export async function ejecutarTool(supabase: any, name: string, input: Record<st
       return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "sumar_egresos": {
-      let q = supabase.from("expenses").select("monto").limit(MAX_SUM_ROWS);
-      if (empresaId) q = q.eq("empresa_id", empresaId);
-      q = aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", categoria: "categoria", fecha: "fecha", monto: "monto", estado: "estado", medioPago: "medio_pago" });
-      const { data, error } = await q;
-      if (error) throw error;
-      const total = (data ?? []).reduce((acc: number, r: any) => acc + Number(r.monto || 0), 0);
-      return { count: data?.length ?? 0, total };
+      // Se suma por páginas hasta completar el conteo exacto. Si no se logra
+      // leer todo, falla: mejor un error que un total incompleto.
+      let total = 0, leidas = 0, esperadas = 0;
+      do {
+        let q = supabase.from("expenses").select("monto", { count: "exact" });
+        if (empresaId) q = q.eq("empresa_id", empresaId);
+        q = aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", categoria: "categoria", fecha: "fecha", monto: "monto", estado: "estado", medioPago: "medio_pago" });
+        const { data, error, count } = await q.order("id").range(leidas, leidas + PAGINA_SUMA - 1);
+        if (error) throw error;
+        if (count == null) throw new Error("No se pudo contar los egresos");
+        esperadas = count;
+        if (!data?.length) break;
+        for (const r of data) total += Number(r.monto || 0);
+        leidas += data.length;
+      } while (leidas < esperadas);
+      if (leidas < esperadas) throw new Error("No se pudieron leer todos los egresos para sumarlos");
+      return { count: leidas, total };
     }
     case "buscar_documentos": {
       let q = supabase.from("documents")
-        .select("id, nombre, tipo, proveedor, categoria, monto, fecha, archivo_url, project_id, projects(nombre)")
+        .select("id, nombre, tipo, proveedor, categoria, monto, fecha, archivo_url, project_id, projects(nombre)", { count: "exact" })
         .order("fecha", { ascending: false })
         .limit(MAX_ROWS);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       q = aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", categoria: "categoria", fecha: "fecha", monto: "monto" });
       if (input.tipo) q = q.eq("tipo", input.tipo);
       if (input.textoLibre) q = q.ilike("nombre", `%${input.textoLibre}%`);
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
-      return { rows: data ?? [], totalCount: data?.length ?? 0 };
+      return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "buscar_cuentas_por_pagar": {
       let q = supabase.from("accounts_payable")
-        .select("id, proveedor, monto, fecha_emision, fecha_vencimiento, estado, documento_url, descripcion, project_id, projects(nombre)")
+        .select("id, proveedor, monto, fecha_emision, fecha_vencimiento, estado, documento_url, descripcion, project_id, projects(nombre)", { count: "exact" })
         .order("fecha_vencimiento", { ascending: true })
         .limit(MAX_ROWS);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       q = aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", estado: "estado" });
       if (input.fechaVencimientoDesde) q = q.gte("fecha_vencimiento", input.fechaVencimientoDesde);
       if (input.fechaVencimientoHasta) q = q.lte("fecha_vencimiento", input.fechaVencimientoHasta);
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
-      return { rows: data ?? [], totalCount: data?.length ?? 0 };
+      return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "buscar_cuentas_por_cobrar": {
       let q = supabase.from("accounts_receivable")
-        .select("id, monto_contrato, cobrado, saldo_pendiente, fecha_compromiso, estado, descripcion, project_id, client_id, projects(nombre)")
+        .select("id, monto_contrato, cobrado, saldo_pendiente, fecha_compromiso, estado, descripcion, project_id, client_id, projects(nombre)", { count: "exact" })
         .order("fecha_compromiso", { ascending: true })
         .limit(MAX_ROWS);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       q = aplicarFiltrosBase(q, input, { obra: "project_id", estado: "estado" });
       if (input.clientId) q = q.eq("client_id", input.clientId);
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
-      return { rows: data ?? [], totalCount: data?.length ?? 0 };
+      return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "buscar_ventas_adicionales": {
       // additional_sales no tiene empresa_id propio — hereda multi-tenancy
@@ -380,7 +398,7 @@ export async function ejecutarTool(supabase: any, name: string, input: Record<st
       // service_role hay que acotar explícito a los project_id de la
       // empresa resuelta.
       let q = supabase.from("additional_sales")
-        .select("id, descripcion, monto, tipo, documento_url, created_at, project_id, projects(nombre)")
+        .select("id, descripcion, monto, tipo, documento_url, created_at, project_id, projects(nombre)", { count: "exact" })
         .order("created_at", { ascending: false })
         .limit(MAX_ROWS);
       if (empresaId) {
@@ -389,15 +407,15 @@ export async function ejecutarTool(supabase: any, name: string, input: Record<st
       }
       if (input.obraId) q = q.eq("project_id", input.obraId);
       if (input.tipo) q = q.eq("tipo", input.tipo);
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
-      return { rows: data ?? [], totalCount: data?.length ?? 0 };
+      return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "buscar_asistencia_activa": {
       // attendance no tiene empresa_id propio — hereda multi-tenancy vía
       // project_id, mismo patrón que additional_sales.
       let q = supabase.from("attendance")
-        .select("id, entrada, worker_id, workers(nombre), project_id, projects(nombre)")
+        .select("id, entrada, worker_id, workers(nombre), project_id, projects(nombre)", { count: "exact" })
         .is("salida", null)
         .order("entrada", { ascending: true })
         .limit(MAX_ROWS);
@@ -406,12 +424,12 @@ export async function ejecutarTool(supabase: any, name: string, input: Record<st
         q = q.in("project_id", ids.length > 0 ? ids : ["00000000-0000-0000-0000-000000000000"]);
       }
       if (input.obraId) q = q.eq("project_id", input.obraId);
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
       // entrada cruda (UTC) se reemplaza por la hora ya formateada en
       // Chile — el modelo la relaya tal cual, nunca la calcula él mismo.
       const rows = (data ?? []).map((r: any) => ({ ...r, entrada: horaChile(r.entrada) }));
-      return { rows, totalCount: rows.length };
+      return { rows, totalCount: count ?? rows.length };
     }
     case "obtener_resumen_financiero": {
       if (!empresaId) throw new Error("obtener_resumen_financiero requiere empresaId resuelto server-side");

@@ -4,7 +4,7 @@
 // egresos-documentos.md para la spec funcional completa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@0.68";
-import { CATEGORIAS_GASTO, TOOLS_BUSQUEDA, ejecutarTool, logUsoAsistente } from "../_shared/asistente-tools.ts";
+import { CATEGORIAS_GASTO, TOOLS_BUSQUEDA, ejecutarTool, hoyChile, logUsoAsistente } from "../_shared/asistente-tools.ts";
 
 const MODEL = Deno.env.get("ANTHROPIC_MODEL") || "claude-opus-5";
 const MAX_TOOL_ROUNDS = 4;
@@ -71,7 +71,7 @@ Deno.serve(async (req: Request) => {
   if (userErr || !user) return json({ error: "Sesión inválida o expirada" }, 401);
 
   const anthropic = new Anthropic({ apiKey: anthropicKey, timeout: 30000 });
-  const hoy = new Date().toISOString().split("T")[0];
+  const hoy = hoyChile();
 
   let messages: Anthropic.MessageParam[] = [{ role: "user", content: pregunta }];
   const resultados: Array<Record<string, unknown> & { _tool: string }> = [];
