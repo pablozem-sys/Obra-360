@@ -31,6 +31,7 @@ Categorías de egreso válidas (clave → nombre): ${JSON.stringify(CATEGORIAS_G
 
 Reglas estrictas:
 - Solo tenés 7 tools: egresos, documentos, cuentas por pagar, cuentas por cobrar, ventas adicionales, y quién está en obra ahora (asistencia activa, sin historial de días pasados). Si la pregunta pide algo fuera de estas fuentes (ej. sueldos de trabajadores por hora, cotizaciones, historial de asistencia), decilo explícito: "Eso no está disponible en este buscador todavía." No inventes.
+- Las cuentas por pagar, deudas con proveedores, créditos o facturas por vencer se responden SIEMPRE con buscar_cuentas_por_pagar.
 - Para cualquier suma, total o conteo de egresos, SIEMPRE llamá a sumar_egresos — nunca sumes vos los montos de buscar_egresos a mano.
 - Si la pregunta es ambigua sin obra ni fecha (ej. "los gastos"), asumí "todas las obras, últimos 30 días" y decilo explícito en la respuesta.
 - Si una búsqueda no da resultados, decilo explícito y sugerí ampliar el rango — no aproximes ni inventes un resultado parecido.
@@ -49,16 +50,18 @@ Deno.serve(async (req: Request) => {
   const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!anthropicKey) return json({ error: "El asistente no está configurado (falta ANTHROPIC_API_KEY)." }, 500);
 
-  let pregunta: string, projectId: string | null, empresaPedida: string | null;
+  let pregunta: string, projectId: string | null, empresaPedida: string | null, esPrueba = false;
   try {
     const body = await req.json();
     pregunta = String(body.pregunta ?? "").trim();
     projectId = body.projectId ? String(body.projectId) : null;
     empresaPedida = body.empresaId ? String(body.empresaId) : null;
+    esPrueba = body.prueba === true;
   } catch {
     return json({ error: "Body inválido" }, 400);
   }
   if (!pregunta) return json({ error: "Falta la pregunta" }, 400);
+  if (pregunta.length > 2000) return json({ error: "La pregunta es demasiado larga." }, 400);
 
   // Cliente con el JWT del usuario — RLS aplica como si la query viniera
   // directo del frontend. NUNCA service role acá.
@@ -85,7 +88,17 @@ Deno.serve(async (req: Request) => {
 
   let messages: Anthropic.MessageParam[] = [{ role: "user", content: pregunta }];
   const resultados: Array<Record<string, unknown> & { _tool: string }> = [];
+  // Qué consultó para responder: se muestra en el sandbox y queda registrado.
+  const pasos: Array<Record<string, unknown>> = [];
   let respuestaTexto = "";
+  // Guardar el registro nunca debe impedir que la respuesta llegue.
+  const registrar = async (fila: { respuesta?: string; error?: string }): Promise<string | null> => {
+    const { data, error } = await supabase.from("asistente_consultas")
+      .insert({ empresa_id: empresaId, origen: esPrueba ? "prueba" : "chat", pregunta, pasos, ...fila })
+      .select("id").single();
+    if (error) console.error("asistente-busqueda: no se pudo registrar la consulta", error.message);
+    return data?.id ?? null;
+  };
   let inputTokens = 0;
   let outputTokens = 0;
 
@@ -120,7 +133,10 @@ Deno.serve(async (req: Request) => {
             for (const row of result.rows) resultados.push({ ...row, _tool: tu.name });
           }
           toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });
+          const { rows, ...resumen } = result as Record<string, unknown> & { rows?: unknown[] };
+          pasos.push({ tool: tu.name, filtros: tu.input, ...resumen, ...(rows ? { filas: rows.length } : {}) });
         } catch (toolErr) {
+          pasos.push({ tool: tu.name, filtros: tu.input, error: String((toolErr as Error)?.message ?? toolErr) });
           toolResults.push({
             type: "tool_result", tool_use_id: tu.id, is_error: true,
             content: `Error ejecutando la búsqueda: ${String(toolErr)}`,
@@ -139,9 +155,11 @@ Deno.serve(async (req: Request) => {
     const msg = err instanceof Anthropic.APIError
       ? `El asistente no pudo responder ahora mismo (${err.status ?? "error"}). Probá de nuevo en un momento.`
       : "El asistente no pudo responder ahora mismo. Probá de nuevo en un momento.";
+    await registrar({ error: String((err as Error)?.message ?? err).slice(0, 500) });
     return json({ error: msg }, 502);
   }
 
   await logUsoAsistente(supabase, "in-app", inputTokens, outputTokens, empresaId);
-  return json({ respuesta: respuestaTexto, resultados });
+  const consultaId = await registrar({ respuesta: respuestaTexto });
+  return json({ respuesta: respuestaTexto, resultados, pasos, consultaId });
 });

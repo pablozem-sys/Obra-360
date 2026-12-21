@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ejecutarTool, hoyChile, resolverEmpresaUsuario } from "./asistente-tools";
+import { ejecutarTool, estadoCredito, hoyChile, resolverEmpresaUsuario, vencimientoCredito } from "./asistente-tools";
 
 // Base simulada: como PostgREST, nunca entrega más de `tope` filas por consulta.
 function baseFalsa(filas: any[], { tope = 1000, cortarEn = Infinity } = {}) {
@@ -70,5 +70,35 @@ describe("resolverEmpresaUsuario", () => {
   });
   it("otros roles no tienen acceso", async () => {
     expect(await resolverEmpresaUsuario(db, "obrero", "a")).toBeNull();
+  });
+});
+
+describe("cuentas por pagar = egresos a crédito", () => {
+  it("vencimiento: fecha manual, o fecha + plazo en meses, o ninguno", () => {
+    expect(vencimientoCredito({ fecha: "2026-11-15", plazo_credito: 2 })).toBe("2027-01-15");
+    expect(vencimientoCredito({ fecha: "2026-11-15", plazo_credito: 2, fecha_vencimiento: "2026-12-01" })).toBe("2026-12-01");
+    expect(vencimientoCredito({ fecha: "2026-11-15", plazo_credito: null })).toBeNull();
+  });
+  it("estado según el vencimiento", () => {
+    const hoy = "2026-12-21";
+    expect(estadoCredito("pendiente", "2026-12-20", hoy)).toBe("vencido");
+    expect(estadoCredito("pendiente", hoy, hoy)).toBe("proximo");
+    expect(estadoCredito("pendiente", "2026-12-28", hoy)).toBe("proximo");
+    expect(estadoCredito("pendiente", "2026-12-29", hoy)).toBe("pendiente");
+    expect(estadoCredito("pendiente", null, hoy)).toBe("pendiente");
+    expect(estadoCredito("pagado", "2026-12-20", hoy)).toBe("pagado");
+  });
+  it("sin estado trae todo lo impago, con total; ignora contado y pagado", async () => {
+    const c = { medio_pago: "credito", empresa_id: "a", estado: "pendiente" };
+    const db = baseFalsa([
+      { ...c, monto: 100, fecha_vencimiento: "2099-01-01" }, { ...c, monto: 20, fecha_vencimiento: "2020-01-01" },
+      { ...c, monto: 3, fecha: "2026-01-01" }, { ...c, monto: 1000, estado: "pagado" },
+      { ...c, monto: 5000, medio_pago: "contado" }, { ...c, monto: 7000, empresa_id: "b" },
+    ]);
+    const todo: any = await ejecutarTool(db, "buscar_cuentas_por_pagar", {}, { empresaId: "a" });
+    expect([todo.totalCount, todo.totalMonto]).toEqual([3, 123]);
+    expect(todo.rows[0].estado).toBe("vencido"); // ordenadas por vencimiento, sin fecha al final
+    const vencidas: any = await ejecutarTool(db, "buscar_cuentas_por_pagar", { estado: "vencido" }, { empresaId: "a" });
+    expect([vencidas.totalCount, vencidas.totalMonto]).toEqual([1, 20]);
   });
 });

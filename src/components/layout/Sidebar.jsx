@@ -3,12 +3,12 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, Plus, ArrowDownCircle,
   BarChart3, Wallet, FolderOpen, Receipt,
-  Users, UserCog, LogOut, Sun, Moon, Droplets, ClipboardList, FileText, ShieldAlert, ShoppingCart
+  Users, UserCog, LogOut, Sun, Moon, Droplets, ClipboardList, FileText, ShieldAlert, ShoppingCart, Sparkles
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { getConteoErrores, MONITOREO_LAST_SEEN_KEY } from '../../lib/supabase'
-import { IS_VAION } from '../../lib/helpers'
+import { IS_VAION, ASISTENTE_HABILITADO } from '../../lib/helpers'
 
 const navAll = [
   { to: '/dashboard',          label: 'Dashboard',       icon: LayoutDashboard, perm: null },
@@ -28,6 +28,7 @@ const navAll = [
 
 // Aparte de navAll porque no es un permiso por rol/empresa — es la
 // allowlist de ADMIN_EMAILS (app_errors es de plataforma, no de tenant).
+const asistentePruebaItem = { to: '/asistente-prueba', label: 'Probar asistente', icon: Sparkles, perm: null }
 const monitoreoItem = { to: '/monitoreo', label: 'Monitoreo', icon: ShieldAlert, perm: null }
 
 const roleBadge = {
@@ -53,6 +54,7 @@ export default function Sidebar() {
   }, [isAdmin, location.pathname])
 
   const visibleNav = navAll.filter(item => !item.perm || can(item.perm))
+  if (isAdmin && ASISTENTE_HABILITADO) visibleNav.push(asistentePruebaItem)
   if (isAdmin && IS_VAION) visibleNav.push(monitoreoItem)
 
   return (

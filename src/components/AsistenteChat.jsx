@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { MessageCircle, X, Send, Loader2, ExternalLink, AlertCircle, Sparkles } from 'lucide-react'
-import { supabase, getSignedDocUrl } from '../lib/supabase'
-import { useAuth } from '../context/AuthContext'
+import { getSignedDocUrl } from '../lib/supabase'
+import { preguntarAsistente } from '../lib/asistente'
+import EvaluarRespuesta from './EvaluarRespuesta'
 import { formatCLP, formatDate } from '../lib/helpers'
 
 function obraIdDesdeRuta(pathname) {
@@ -70,7 +71,6 @@ function ResultCard({ r }) {
 
 export default function AsistenteChat() {
   const location = useLocation()
-  const { empresa } = useAuth()
   const projectId = obraIdDesdeRuta(location.pathname)
 
   const [open, setOpen] = useState(false)
@@ -98,22 +98,16 @@ export default function AsistenteChat() {
     setLoading(true)
 
     try {
-      const { data, error } = await supabase.functions.invoke('asistente-busqueda', {
-        body: { pregunta: texto, projectId, empresaId: empresa?.empresa_id },
-      })
-      if (error) throw error
-      if (data?.error) {
-        setMensajes(prev => [...prev, { rol: 'error', texto: data.error }])
-      } else {
-        setMensajes(prev => [...prev, {
-          rol: 'asistente',
-          texto: data?.respuesta || 'No obtuve respuesta.',
-          resultados: data?.resultados ?? [],
-        }])
-      }
+      const data = await preguntarAsistente({ pregunta: texto, projectId })
+      setMensajes(prev => [...prev, {
+        rol: 'asistente',
+        texto: data?.respuesta || 'No obtuve respuesta.',
+        resultados: data?.resultados ?? [],
+        consultaId: data?.consultaId,
+      }])
     } catch (err) {
       console.error('asistente-busqueda:', err)
-      setMensajes(prev => [...prev, { rol: 'error', texto: 'No se pudo conectar con el asistente. Probá de nuevo en un momento.' }])
+      setMensajes(prev => [...prev, { rol: 'error', texto: err.message }])
     } finally {
       setLoading(false)
     }
@@ -191,6 +185,7 @@ export default function AsistenteChat() {
                   <div className="max-w-[90%] rounded-2xl rounded-tl-sm px-3.5 py-2.5" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
                     <p className="text-sm" style={{ color: 'var(--text)' }}>{m.texto}</p>
                   </div>
+                  <EvaluarRespuesta consultaId={m.consultaId} />
                   {m.resultados?.length > 0 && (
                     <div className="space-y-2">
                       {m.resultados.slice(0, 50).map((r, j) => <ResultCard key={j} r={r} />)}

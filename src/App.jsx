@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { useEffect, lazy, Suspense } from 'react'
 import { useAuth } from './context/AuthContext'
-import { IS_VAION } from './lib/helpers'
+import { IS_VAION, ASISTENTE_HABILITADO } from './lib/helpers'
 import { Loader2 } from 'lucide-react'
 
 import AppLayout         from './components/layout/AppLayout'
@@ -31,6 +31,7 @@ const CotizadorList     = lazy(() => import('./pages/Cotizador/CotizadorList'))
 const CotizadorBuilder  = lazy(() => import('./pages/Cotizador/CotizadorBuilder'))
 const VistaCliente      = lazy(() => import('./pages/Cotizador/VistaCliente'))
 const Monitoreo         = lazy(() => import('./pages/Monitoreo'))
+const AsistentePrueba   = lazy(() => import('./pages/AsistentePrueba'))
 
 // Detecta token de recovery en cualquier ruta y redirige a /reset-password
 function RecoveryRedirect() {
@@ -107,10 +108,10 @@ function DuenoRoute({ children }) {
 // Ruta solo para la allowlist de ADMIN_EMAILS (app_errors es de plataforma,
 // no de tenant — ver comment en la migración). No usa `rol`/`can()`, es un
 // control aparte del sistema de permisos por empresa.
-function AdminRoute({ children }) {
+function AdminRoute({ children, habilitado = IS_VAION }) {
   const { isAdmin } = useAuth()
   // + IS_VAION: app_errors no está instalada en la base de VRION todavía.
-  if (!isAdmin || !IS_VAION) return <Navigate to="/dashboard" replace />
+  if (!isAdmin || !habilitado) return <Navigate to="/dashboard" replace />
   return children
 }
 
@@ -152,6 +153,7 @@ export default function App() {
         <Route path="/flujo-caja"       element={<DuenoRoute><FlujoCaja /></DuenoRoute>} />
         <Route path="/usuarios"         element={<DuenoRoute><Usuarios /></DuenoRoute>} />
         <Route path="/monitoreo"        element={<AdminRoute><Monitoreo /></AdminRoute>} />
+        <Route path="/asistente-prueba" element={<AdminRoute habilitado={ASISTENTE_HABILITADO}><AsistentePrueba /></AdminRoute>} />
 
         <Route path="*"                 element={<Navigate to="/dashboard" replace />} />
       </Route>

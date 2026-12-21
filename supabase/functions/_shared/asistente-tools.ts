@@ -73,7 +73,7 @@ const FILTROS_EGRESOS_SCHEMA = {
   montoMin: { type: "number" },
   montoMax: { type: "number" },
   medioPago: { type: "string", enum: ["contado", "credito"] },
-  estado: { type: "string", enum: ["pendiente", "pagado", "vencido"] },
+  estado: { type: "string", enum: ["pendiente", "pagado"] },
 };
 
 // Las 7 tools del asistente in-app. Disponibles para cualquier rol
@@ -109,13 +109,13 @@ export const TOOLS_BUSQUEDA: Anthropic.Tool[] = [
   },
   {
     name: "buscar_cuentas_por_pagar",
-    description: "Busca cuentas por pagar (créditos con proveedores, egresos a plazo). Devuelve hasta 50 filas.",
+    description: "Busca cuentas por pagar (egresos comprados a crédito) y devuelve cuántas son (totalCount), cuánto suman (totalMonto) y hasta 50 filas, por vencimiento. Usar totalMonto para el total, nunca sumar a mano. Sin 'estado' devuelve todo lo que falta pagar.",
     input_schema: {
       type: "object",
       properties: {
         obraId: { type: "string", description: OBRA_ID_DESC },
         proveedor: { type: "string" },
-        estado: { type: "string", enum: ["pendiente", "pagado", "vencido"] },
+        estado: { type: "string", enum: ["pendiente", "proximo", "vencido", "pagado"], description: "pendiente = todo lo impago (incluye lo vencido); proximo = vence en 7 días o menos; vencido = impago con fecha pasada; pagado." },
         fechaVencimientoDesde: { type: "string" },
         fechaVencimientoHasta: { type: "string" },
       },
@@ -262,6 +262,41 @@ export async function logUsoAsistente(
 // userId (users.id de quien pregunta) solo lo usa buscar_tareas con soloMias.
 type EmpresaScope = { empresaId?: string; userId?: string };
 
+// Lee TODAS las filas de una consulta por páginas, hasta completar el conteo
+// exacto. Si no se logra leer todo, falla: mejor un error que un total
+// incompleto. `armar` devuelve la consulta nueva (con count: "exact").
+async function leerTodo(armar: () => any): Promise<any[]> {
+  const filas: any[] = [];
+  let esperadas = 0;
+  do {
+    const { data, error, count } = await armar().order("id").range(filas.length, filas.length + PAGINA_SUMA - 1);
+    if (error) throw error;
+    if (count == null) throw new Error("No se pudo contar los registros");
+    esperadas = count;
+    if (!data?.length) break;
+    filas.push(...data);
+  } while (filas.length < esperadas);
+  if (filas.length < esperadas) throw new Error("No se pudieron leer todos los registros");
+  return filas;
+}
+
+const sumarMontos = (filas: any[]) => filas.reduce((s, f) => s + Number(f.monto || 0), 0);
+
+// Mismas reglas que getFechaVencFinal / deriveEstado de CuentasPagar.jsx.
+export function vencimientoCredito(c: { fecha?: string | null; fecha_vencimiento?: string | null; plazo_credito?: number | null }): string | null {
+  if (c.fecha_vencimiento) return c.fecha_vencimiento;
+  if (!c.fecha || !c.plazo_credito) return null;
+  const [y, m, d] = c.fecha.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + c.plazo_credito, d)).toISOString().slice(0, 10);
+}
+
+export function estadoCredito(estado: string | null, vence: string | null, hoy: string) {
+  if (estado === "pagado") return "pagado";
+  if (!vence) return "pendiente";
+  if (vence < hoy) return "vencido";
+  return (Date.parse(vence) - Date.parse(hoy)) / 86400000 <= 7 ? "proximo" : "pendiente";
+}
+
 // Empresa sobre la que responde el asistente in-app. RLS deja ver TODAS las
 // empresas del usuario, así que sin esto se mezclan los datos de quien está en
 // más de una. Se valida la membresía: lo que manda el navegador no se confía.
@@ -348,23 +383,12 @@ export async function ejecutarTool(supabase: any, name: string, input: Record<st
       return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "sumar_egresos": {
-      // Se suma por páginas hasta completar el conteo exacto. Si no se logra
-      // leer todo, falla: mejor un error que un total incompleto.
-      let total = 0, leidas = 0, esperadas = 0;
-      do {
+      const filas = await leerTodo(() => {
         let q = supabase.from("expenses").select("monto", { count: "exact" });
         if (empresaId) q = q.eq("empresa_id", empresaId);
-        q = aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", categoria: "categoria", fecha: "fecha", monto: "monto", estado: "estado", medioPago: "medio_pago" });
-        const { data, error, count } = await q.order("id").range(leidas, leidas + PAGINA_SUMA - 1);
-        if (error) throw error;
-        if (count == null) throw new Error("No se pudo contar los egresos");
-        esperadas = count;
-        if (!data?.length) break;
-        for (const r of data) total += Number(r.monto || 0);
-        leidas += data.length;
-      } while (leidas < esperadas);
-      if (leidas < esperadas) throw new Error("No se pudieron leer todos los egresos para sumarlos");
-      return { count: leidas, total };
+        return aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", categoria: "categoria", fecha: "fecha", monto: "monto", estado: "estado", medioPago: "medio_pago" });
+      });
+      return { count: filas.length, total: sumarMontos(filas) };
     }
     case "buscar_documentos": {
       let q = supabase.from("documents")
@@ -380,17 +404,27 @@ export async function ejecutarTool(supabase: any, name: string, input: Record<st
       return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
     }
     case "buscar_cuentas_por_pagar": {
-      let q = supabase.from("accounts_payable")
-        .select("id, proveedor, monto, fecha_emision, fecha_vencimiento, estado, documento_url, descripcion, project_id, projects(nombre)", { count: "exact" })
-        .order("fecha_vencimiento", { ascending: true })
-        .limit(MAX_ROWS);
-      if (empresaId) q = q.eq("empresa_id", empresaId);
-      q = aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor", estado: "estado" });
-      if (input.fechaVencimientoDesde) q = q.gte("fecha_vencimiento", input.fechaVencimientoDesde);
-      if (input.fechaVencimientoHasta) q = q.lte("fecha_vencimiento", input.fechaVencimientoHasta);
-      const { data, error, count } = await q;
-      if (error) throw error;
-      return { rows: data ?? [], totalCount: count ?? data?.length ?? 0 };
+      // Las cuentas por pagar SON los egresos a crédito, igual que en
+      // CuentasPagar.jsx. La tabla accounts_payable no la usa la app.
+      const hoy = hoyChile();
+      const creditos = await leerTodo(() => {
+        let q = supabase.from("expenses")
+          .select("id, proveedor, categoria, monto, fecha, fecha_vencimiento, plazo_credito, estado, documento_url, project_id, projects(nombre)", { count: "exact" })
+          .eq("medio_pago", "credito");
+        if (empresaId) q = q.eq("empresa_id", empresaId);
+        return aplicarFiltrosBase(q, input, { obra: "project_id", proveedor: "proveedor" });
+      });
+      const pedido = input.estado || "pendiente";
+      const filas = creditos
+        .map((c: any) => {
+          const vence = vencimientoCredito(c);
+          return { ...c, fecha_vencimiento: vence, estado: estadoCredito(c.estado, vence, hoy) };
+        })
+        .filter((c: any) => (pedido === "pendiente" ? c.estado !== "pagado" : c.estado === pedido)
+          && (!input.fechaVencimientoDesde || (c.fecha_vencimiento && c.fecha_vencimiento >= input.fechaVencimientoDesde))
+          && (!input.fechaVencimientoHasta || (c.fecha_vencimiento && c.fecha_vencimiento <= input.fechaVencimientoHasta)))
+        .sort((a: any, b: any) => (a.fecha_vencimiento ?? "9999").localeCompare(b.fecha_vencimiento ?? "9999"));
+      return { rows: filas.slice(0, MAX_ROWS), totalCount: filas.length, totalMonto: sumarMontos(filas) };
     }
     case "buscar_cuentas_por_cobrar": {
       let q = supabase.from("accounts_receivable")
