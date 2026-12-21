@@ -4,7 +4,7 @@
 // egresos-documentos.md para la spec funcional completa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@0.68";
-import { CATEGORIAS_GASTO, TOOLS_BUSQUEDA, ejecutarTool, hoyChile, logUsoAsistente } from "../_shared/asistente-tools.ts";
+import { CATEGORIAS_GASTO, TOOLS_BUSQUEDA, ejecutarTool, hoyChile, logUsoAsistente, resolverEmpresaUsuario } from "../_shared/asistente-tools.ts";
 
 const MODEL = Deno.env.get("ANTHROPIC_MODEL") || "claude-opus-5";
 const MAX_TOOL_ROUNDS = 4;
@@ -49,11 +49,12 @@ Deno.serve(async (req: Request) => {
   const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!anthropicKey) return json({ error: "El asistente no está configurado (falta ANTHROPIC_API_KEY)." }, 500);
 
-  let pregunta: string, projectId: string | null;
+  let pregunta: string, projectId: string | null, empresaPedida: string | null;
   try {
     const body = await req.json();
     pregunta = String(body.pregunta ?? "").trim();
     projectId = body.projectId ? String(body.projectId) : null;
+    empresaPedida = body.empresaId ? String(body.empresaId) : null;
   } catch {
     return json({ error: "Body inválido" }, 400);
   }
@@ -69,6 +70,15 @@ Deno.serve(async (req: Request) => {
 
   const { data: { user }, error: userErr } = await supabase.auth.getUser();
   if (userErr || !user) return json({ error: "Sesión inválida o expirada" }, 401);
+
+  let empresaId: string | null;
+  try {
+    empresaId = await resolverEmpresaUsuario(supabase, user.id, empresaPedida);
+  } catch (err) {
+    console.error("asistente-busqueda: no se pudo resolver la empresa", err);
+    return json({ error: "El asistente no pudo responder ahora mismo. Probá de nuevo en un momento." }, 500);
+  }
+  if (!empresaId) return json({ error: "No se pudo identificar tu empresa. Cerrá y volvé a abrir la app." }, 403);
 
   const anthropic = new Anthropic({ apiKey: anthropicKey, timeout: 30000 });
   const hoy = hoyChile();
@@ -105,7 +115,7 @@ Deno.serve(async (req: Request) => {
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
       for (const tu of toolUses) {
         try {
-          const result = await ejecutarTool(supabase, tu.name, tu.input as Record<string, unknown>);
+          const result = await ejecutarTool(supabase, tu.name, tu.input as Record<string, unknown>, { empresaId });
           if ("rows" in result) {
             for (const row of result.rows) resultados.push({ ...row, _tool: tu.name });
           }
@@ -125,13 +135,13 @@ Deno.serve(async (req: Request) => {
     }
   } catch (err) {
     console.error("asistente-busqueda error:", err);
-    await logUsoAsistente(supabase, "in-app", inputTokens, outputTokens);
+    await logUsoAsistente(supabase, "in-app", inputTokens, outputTokens, empresaId);
     const msg = err instanceof Anthropic.APIError
       ? `El asistente no pudo responder ahora mismo (${err.status ?? "error"}). Probá de nuevo en un momento.`
       : "El asistente no pudo responder ahora mismo. Probá de nuevo en un momento.";
     return json({ error: msg }, 502);
   }
 
-  await logUsoAsistente(supabase, "in-app", inputTokens, outputTokens);
+  await logUsoAsistente(supabase, "in-app", inputTokens, outputTokens, empresaId);
   return json({ respuesta: respuestaTexto, resultados });
 });

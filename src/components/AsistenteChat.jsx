@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { MessageCircle, X, Send, Loader2, ExternalLink, AlertCircle, Sparkles } from 'lucide-react'
 import { supabase, getSignedDocUrl } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
 import { formatCLP, formatDate } from '../lib/helpers'
 
 function obraIdDesdeRuta(pathname) {
@@ -69,6 +70,7 @@ function ResultCard({ r }) {
 
 export default function AsistenteChat() {
   const location = useLocation()
+  const { empresa } = useAuth()
   const projectId = obraIdDesdeRuta(location.pathname)
 
   const [open, setOpen] = useState(false)
@@ -97,7 +99,7 @@ export default function AsistenteChat() {
 
     try {
       const { data, error } = await supabase.functions.invoke('asistente-busqueda', {
-        body: { pregunta: texto, projectId },
+        body: { pregunta: texto, projectId, empresaId: empresa?.empresa_id },
       })
       if (error) throw error
       if (data?.error) {

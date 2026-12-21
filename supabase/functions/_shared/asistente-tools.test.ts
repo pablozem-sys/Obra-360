@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ejecutarTool, hoyChile } from "./asistente-tools";
+import { ejecutarTool, hoyChile, resolverEmpresaUsuario } from "./asistente-tools";
 
 // Base simulada: como PostgREST, nunca entrega más de `tope` filas por consulta.
 function baseFalsa(filas: any[], { tope = 1000, cortarEn = Infinity } = {}) {
@@ -9,6 +9,7 @@ function baseFalsa(filas: any[], { tope = 1000, cortarEn = Infinity } = {}) {
       const q: any = {
         select: () => q, order: () => q,
         eq: (c: string, v: unknown) => { sel = sel.filter((f) => f[c] === v); return q; },
+        in: (c: string, v: unknown[]) => { sel = sel.filter((f) => v.includes(f[c])); return q; },
         gte: (c: string, v: any) => { sel = sel.filter((f) => f[c] >= v); return q; },
         limit: (n: number) => { hasta = n - 1; return q; },
         range: (a: number, b: number) => { desde = a; hasta = b; return q; },
@@ -52,4 +53,22 @@ it("hoyChile usa la fecha de Chile, en verano e invierno", () => {
   expect(hoyChile(new Date("2026-12-22T02:30:00Z"))).toBe("2026-12-21"); // 23:30 (UTC-3)
   expect(hoyChile(new Date("2026-12-22T03:30:00Z"))).toBe("2026-12-22");
   expect(hoyChile(new Date("2026-07-02T03:30:00Z"))).toBe("2026-07-01"); // 23:30 (UTC-4)
+});
+
+describe("resolverEmpresaUsuario", () => {
+  const db = baseFalsa([
+    { user_id: "ambas", empresa_id: "a", rol: "dueno" }, { user_id: "ambas", empresa_id: "b", rol: "dueno" },
+    { user_id: "una", empresa_id: "a", rol: "administrativo" }, { user_id: "obrero", empresa_id: "a", rol: "trabajador" },
+  ]);
+  it("usa la empresa pedida solo si el usuario pertenece a ella", async () => {
+    expect(await resolverEmpresaUsuario(db, "ambas", "b")).toBe("b");
+    expect(await resolverEmpresaUsuario(db, "una", "b")).toBeNull();
+  });
+  it("sin empresa pedida (app antigua en caché): la única que tiene, o ninguna si hay varias", async () => {
+    expect(await resolverEmpresaUsuario(db, "una", null)).toBe("a");
+    expect(await resolverEmpresaUsuario(db, "ambas", null)).toBeNull();
+  });
+  it("otros roles no tienen acceso", async () => {
+    expect(await resolverEmpresaUsuario(db, "obrero", "a")).toBeNull();
+  });
 });

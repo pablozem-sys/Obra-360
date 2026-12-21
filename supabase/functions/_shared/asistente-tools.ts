@@ -4,9 +4,9 @@
 // y se pasa explícito acá, nunca se confía en RLS).
 //
 // `ejecutarTool(supabase, name, input, opts)`:
-// - Sin `opts.empresaId` (uso de asistente-busqueda): comportamiento
-//   idéntico al original, RLS filtra por empresa vía el JWT del cliente.
-// - Con `opts.empresaId` (uso de whatsapp-agente): además de los filtros
+// - Sin `opts.empresaId`: solo RLS, que NO separa entre las empresas de un
+//   mismo usuario. Ningún canal lo usa así.
+// - Con `opts.empresaId` (ambos canales): además de los filtros
 //   normales, cada query fuerza `.eq('empresa_id', empresaId)` (o su
 //   equivalente vía project_id para additional_sales, que no tiene columna
 //   empresa_id propia) — defensa explícita porque service_role sortea RLS.
@@ -261,6 +261,19 @@ export async function logUsoAsistente(
 
 // userId (users.id de quien pregunta) solo lo usa buscar_tareas con soloMias.
 type EmpresaScope = { empresaId?: string; userId?: string };
+
+// Empresa sobre la que responde el asistente in-app. RLS deja ver TODAS las
+// empresas del usuario, así que sin esto se mezclan los datos de quien está en
+// más de una. Se valida la membresía: lo que manda el navegador no se confía.
+// null = no se puede determinar (sin acceso, o varias y no vino cuál).
+export async function resolverEmpresaUsuario(supabase: any, userId: string, pedida: string | null): Promise<string | null> {
+  const { data, error } = await supabase.from("user_companies")
+    .select("empresa_id").eq("user_id", userId).in("rol", ["dueno", "administrativo"]);
+  if (error) throw error;
+  const ids: string[] = (data ?? []).map((r: any) => r.empresa_id);
+  if (pedida) return ids.includes(pedida) ? pedida : null;
+  return ids.length === 1 ? ids[0] : null;
+}
 
 // Ids de obras de la empresa — único caso (additional_sales) sin columna
 // empresa_id propia, necesita resolverse vía project_id.
