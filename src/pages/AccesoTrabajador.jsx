@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Loader2, Delete } from 'lucide-react'
+import { ArrowLeft, Loader2, Delete, UserCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { verifyWorkerPinSolo } from '../lib/supabase'
+import { verifyWorkerPinSolo, cerrarSesionKiosco } from '../lib/supabase'
 
 export default function AccesoTrabajador() {
   const navigate = useNavigate()
@@ -11,6 +11,8 @@ export default function AccesoTrabajador() {
   const [pin, setPin]           = useState('')
   const [error, setError]       = useState('')
   const [verifying, setVerifying] = useState(false)
+  // Trabajador que corresponde al PIN, esperando que confirme que es él
+  const [candidato, setCandidato] = useState(null)
 
   const handleDigit = (d) => {
     if (verifying || pin.length >= 4) return
@@ -34,14 +36,60 @@ export default function AccesoTrabajador() {
         setPin('')
         return
       }
-      loginTrabajador(worker)
-      navigate('/trabajador/asistencia')
-    } catch {
-      setError('Error de conexión')
+      setCandidato(worker)
+      setPin('')
+    } catch (err) {
+      setError(err?.hint === 'pin_bloqueado'
+        ? 'Demasiados intentos. Espera 10 minutos o avisa a tu jefe de obra'
+        : 'Error de conexión')
       setPin('')
     } finally {
       setVerifying(false)
     }
+  }
+
+  const confirmar = () => {
+    loginTrabajador(candidato)
+    navigate('/trabajador/asistencia')
+  }
+
+  const noSoyYo = () => {
+    cerrarSesionKiosco(candidato.id, candidato.session_token).catch(() => {})
+    setCandidato(null)
+    setError('Ese PIN no es tuyo. Ingresa tu propio PIN')
+  }
+
+  if (candidato) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-5 text-center" style={{ background: 'var(--bg-base)' }}>
+        <div className="w-full max-w-xs">
+          <div
+            className="w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6"
+            style={{ background: 'var(--amber-dim)', border: '1px solid var(--border)' }}
+          >
+            <UserCheck size={38} style={{ color: 'var(--amber)' }} />
+          </div>
+          <p className="text-sm mb-2" style={{ color: 'var(--muted)' }}>¿Eres tú?</p>
+          <h2
+            className="font-display font-bold mb-3 break-words"
+            style={{ fontSize: 28, letterSpacing: '-0.04em', color: 'var(--text)' }}
+          >
+            {candidato.nombre}
+          </h2>
+          <p className="text-xs mb-8" style={{ color: 'var(--muted)' }}>
+            Si no eres tú, aprieta «No soy yo» y escribe tu propio PIN.
+          </p>
+          <div className="flex flex-col gap-3">
+            <button onClick={confirmar} className="btn-primary justify-center h-14 text-base">
+              Sí, soy yo
+            </button>
+            <button onClick={noSoyYo} className="btn-secondary justify-center h-14 text-base">
+              No soy yo
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

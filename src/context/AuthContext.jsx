@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import { supabase, setEmpresaId } from '../lib/supabase'
+import { supabase, setEmpresaId, cerrarSesionKiosco } from '../lib/supabase'
 import { configureLogger } from '../lib/logger'
 import { setCotizadorEmpresaId } from '../lib/cotizador/api'
 import { COMPANY_SLUG, ADMIN_EMAILS } from '../lib/helpers'
@@ -62,6 +62,12 @@ async function fetchUserProfile(userId, authUser) {
 
 const WORKER_KEY = 'vaion_worker_session'
 
+// El teléfono del trabajador no guarda cuánto se le paga.
+function sinMontos(trabajador) {
+  const { valor_hora: _vh, valorHora: _vh2, ...resto } = trabajador ?? {}
+  return resto
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [empresa, setEmpresaState] = useState(null)
@@ -111,7 +117,9 @@ export function AuthProvider({ children }) {
     try {
       const saved = localStorage.getItem(WORKER_KEY)
       if (saved) {
-        setSession({ user: JSON.parse(saved) })
+        const user = sinMontos(JSON.parse(saved))
+        localStorage.setItem(WORKER_KEY, JSON.stringify(user))
+        setSession({ user })
         setLoading(false)
         return
       }
@@ -175,7 +183,7 @@ export function AuthProvider({ children }) {
   }
 
   const loginTrabajador = (trabajador) => {
-    const user = { ...trabajador, rol: 'trabajador' }
+    const user = { ...sinMontos(trabajador), rol: 'trabajador' }
     try { localStorage.setItem(WORKER_KEY, JSON.stringify(user)) } catch { /* ignorar */ }
     setSession({ user })
   }
@@ -186,6 +194,7 @@ export function AuthProvider({ children }) {
     setEmpresaId(null)
     if (session?.user?.rol === 'trabajador') {
       try { localStorage.removeItem(WORKER_KEY) } catch { /* ignorar */ }
+      cerrarSesionKiosco(session.user.id, session.user.session_token).catch(() => {})
     } else {
       try {
         Object.keys(localStorage)

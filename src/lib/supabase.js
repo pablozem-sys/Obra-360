@@ -608,6 +608,13 @@ export async function verifyWorkerPinSolo(pin) {
   return data?.[0] ?? null
 }
 
+// Invalida el código de sesión del kiosco en el servidor (al salir o al decir "No soy yo").
+export async function cerrarSesionKiosco(workerId, sessionToken) {
+  if (!workerId || !sessionToken) return
+  const { error } = await supabase.rpc('kiosko_cerrar_sesion', { p_worker_id: workerId, p_token: sessionToken })
+  if (error) throw error
+}
+
 // ── Baños Químicos ────────────────────────────────────────────
 export async function getActiveBanoByProject(projectId) {
   const { data, error } = await supabase
@@ -893,18 +900,15 @@ export async function deleteAttendance(attendanceId) {
 // kiosco; horas/costo se siguen calculando en el cliente (mismo criterio
 // de siempre, incluida la jornada especial de sábado) y se mandan ya
 // resueltos — la RPC solo valida que el turno sea del propio trabajador.
-export async function registrarSalida(workerId, attendanceId, entrada, geo, valorHora, sessionToken) {
-  const now = new Date().toISOString()
-  const horasTrabajadas = Math.round(((new Date(now) - new Date(entrada)) / 3600000) * 100) / 100
-  const horasBase = horasBaseJornada(entrada)
-  const costoTotal = horasTrabajadas >= horasBase ? valorHora : Math.round((horasTrabajadas / horasBase) * valorHora)
-
+// Horas y pago los calcula el servidor con el valor guardado en la base: el
+// teléfono no los conoce ni puede alterarlos (migración 20261222120000).
+export async function registrarSalida(workerId, attendanceId, geo, sessionToken) {
   const { data, error } = await supabase.rpc('kiosko_registrar_salida', {
     p_worker_id: workerId,
     p_token: sessionToken,
     p_attendance_id: attendanceId,
-    p_horas_trabajadas: horasTrabajadas,
-    p_costo_total: costoTotal,
+    p_horas_trabajadas: null,
+    p_costo_total: null,
     p_lat: geo?.lat ?? null,
     p_lng: geo?.lng ?? null,
   })

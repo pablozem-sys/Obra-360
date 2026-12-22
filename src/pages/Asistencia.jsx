@@ -13,6 +13,10 @@ import { RADIO_OBRA_M, distanciaM, formatDistancia } from '../lib/geo'
 
 const num = v => (v == null || v === '' ? null : Number(v))
 
+// Para que el siguiente que tome el teléfono no quede como el anterior
+const CIERRE_TRAS_MARCAR_S = 15
+const CIERRE_INACTIVO_MS = 3 * 60 * 1000
+
 function distanciaAObra(geo, obra) {
   if (!geo || num(obra?.lat) == null || num(obra?.lng) == null) return null
   return distanciaM(geo, { lat: num(obra.lat), lng: num(obra.lng) })
@@ -109,6 +113,37 @@ export default function Asistencia() {
   const [verOtras, setVerOtras]             = useState(false)
   const [filtroOtras, setFiltroOtras]       = useState('')
   const seleccionManual = useRef(false)
+  const [cuentaCierre, setCuentaCierre]     = useState(CIERRE_TRAS_MARCAR_S)
+
+  const cerrarYSalir = () => {
+    logout()
+    navigate('/trabajador', { replace: true })
+  }
+
+  // Tras marcar: cuenta regresiva y cierre de sesión automático
+  useEffect(() => {
+    if (step !== 'confirmado') return
+    setCuentaCierre(CIERRE_TRAS_MARCAR_S)
+    const iv = setInterval(() => setCuentaCierre(c => c - 1), 1000)
+    return () => clearInterval(iv)
+  }, [step])
+  useEffect(() => {
+    if (step === 'confirmado' && cuentaCierre <= 0) cerrarYSalir()
+  }, [cuentaCierre, step])
+
+  // Sin tocar la pantalla por 3 minutos: cierra la sesión
+  useEffect(() => {
+    if (step !== 'main' || loading) return
+    let t = setTimeout(cerrarYSalir, CIERRE_INACTIVO_MS)
+    const reiniciar = () => { clearTimeout(t); t = setTimeout(cerrarYSalir, CIERRE_INACTIVO_MS) }
+    window.addEventListener('pointerdown', reiniciar)
+    window.addEventListener('keydown', reiniciar)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('pointerdown', reiniciar)
+      window.removeEventListener('keydown', reiniciar)
+    }
+  }, [step, loading])
 
   useEffect(() => {
     if (!user?.id || !user?.session_token) {
@@ -166,8 +201,6 @@ export default function Asistencia() {
     return false
   }
 
-  const valorHora = user?.valor_hora ?? user?.valorHora ?? 5000
-
   const tieneEntrada    = !!registroAbierto
   const obraActual      = registroAbierto?.projects ?? null
   const horasDesdeEntrada = registroAbierto
@@ -217,9 +250,9 @@ export default function Asistencia() {
     const geo = await getGeo()
     setFase('guardando')
     try {
-      const updated = await registrarSalida(user.id, registroAbierto.id, registroAbierto.entrada, geo, valorHora, user.session_token)
+      const updated = await registrarSalida(user.id, registroAbierto.id, geo, user.session_token)
       setRegistroAbierto(null)
-      setLastAction({ tipo: 'salida', hora: new Date().toISOString(), horas: Number(updated.horas_trabajadas).toFixed(1), costo: updated.costo_total, obra: obraActual, sinGps: !geo })
+      setLastAction({ tipo: 'salida', hora: new Date().toISOString(), horas: Number(updated.horas_trabajadas).toFixed(1), obra: obraActual, sinGps: !geo })
       setStep('confirmado')
     } catch (err) {
       // Antes se mostraba "Salida registrada" aunque no se hubiera guardado
@@ -364,12 +397,6 @@ export default function Asistencia() {
                     <span style={{ color: 'var(--muted)' }}>Horas trabajadas</span>
                     <span className="num font-bold" style={{ color: 'var(--amber)' }}>{lastAction.horas} hrs</span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span style={{ color: 'var(--muted)' }}>Costo registrado</span>
-                    <span className="num font-bold" style={{ color: 'var(--green)' }}>
-                      ${Number(lastAction.costo).toLocaleString('es-CL')}
-                    </span>
-                  </div>
                 </>
               )}
             </div>
@@ -402,6 +429,9 @@ export default function Asistencia() {
             Salir
           </button>
         </div>
+        <p className="text-xs mt-4" style={{ color: 'var(--muted)' }} aria-live="polite">
+          Tu sesión se cierra sola en {Math.max(cuentaCierre, 0)} s
+        </p>
       </div>
     )
   }
