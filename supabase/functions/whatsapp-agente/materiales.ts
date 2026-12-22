@@ -44,11 +44,11 @@ export type PropuestaMaterial =
 // ── Tools ─────────────────────────────────────────────────────────
 export const TOOL_CREAR_SOLICITUD_MATERIAL: Anthropic.Tool = {
   name: "crear_solicitud_material",
-  description: "Registra un PEDIDO DE MATERIALES para una obra (lo compra la Coni). Llamala SIEMPRE que el usuario pida materiales, aunque falten datos o no se entienda: pasá lo que tengas y el sistema te dice qué preguntar. NUNCA crea nada directo: el sistema arma la confirmación. Una llamada por obra (si el mensaje trae varias obras, una llamada por cada una).",
+  description: "Registra un PEDIDO DE MATERIALES para una obra (lo compra la Coni). Llámala SIEMPRE que el usuario pida materiales, aunque falten datos o no se entienda: pasa lo que tengas y el sistema te dice qué preguntar. NUNCA crea nada directo: el sistema arma la confirmación. Una llamada por obra (si el mensaje trae varias obras, una llamada por cada una).",
   input_schema: {
     type: "object",
     properties: {
-      obraNombre: { type: "string", description: "Nombre de la obra tal como lo escribió el usuario (corregí faltas obvias)." },
+      obraNombre: { type: "string", description: "Nombre de la obra tal como lo escribió el usuario (corrige faltas obvias)." },
       items: {
         type: "array",
         description: "Materiales normalizados: material con ortografía corregida (\"sement\"→\"cemento\", \"mayas\"→\"malla\", \"yezo\"→\"yeso\"), cantidad numérica, unidad (sacos, palet, m3, barras, unidades…). Si el usuario no dijo cantidad, dejala vacía: NO la inventes.",
@@ -64,7 +64,7 @@ export const TOOL_CREAR_SOLICITUD_MATERIAL: Anthropic.Tool = {
       },
       fechaNecesaria: { type: "string", description: "Fecha en que se necesita, YYYY-MM-DD, resuelta con la fecha de hoy en Chile (\"pa mañana\", \"pal lunes\", \"el viernes\"). Omitir si no la dijo." },
       textoOriginal: { type: "string", description: "El mensaje del usuario tal cual, sin corregir." },
-      noEntendi: { type: "boolean", description: "true si no podés interpretar qué materiales o qué obra pide (ej. \"lo mismo de la otra vez\"). No adivines." },
+      noEntendi: { type: "boolean", description: "true si no puedes interpretar qué materiales o qué obra pide (ej. \"lo mismo de la otra vez\"). No adivines." },
     },
     required: ["textoOriginal"],
   },
@@ -72,7 +72,7 @@ export const TOOL_CREAR_SOLICITUD_MATERIAL: Anthropic.Tool = {
 
 export const TOOL_CONSULTAR_SOLICITUDES_MATERIAL: Anthropic.Tool = {
   name: "consultar_solicitudes_material",
-  description: "Consulta el estado de los pedidos de materiales (solo lectura): por comprar, en camino (comprado), recibido. Devuelve hasta 10, más recientes primero, numerados. Usala para \"¿se compró lo de X?\", \"¿qué pedidos hay?\", y SIEMPRE antes de marcar_llegada para saber el número del pedido.",
+  description: "Consulta el estado de los pedidos de materiales (solo lectura): por comprar, en camino (comprado), recibido. Devuelve hasta 10, más recientes primero, numerados. Úsala para \"¿se compró lo de X?\", \"¿qué pedidos hay?\", y SIEMPRE antes de marcar_llegada para saber el número del pedido.",
   input_schema: {
     type: "object",
     properties: {
@@ -84,7 +84,7 @@ export const TOOL_CONSULTAR_SOLICITUDES_MATERIAL: Anthropic.Tool = {
 
 export const TOOL_MARCAR_LLEGADA: Anthropic.Tool = {
   name: "marcar_llegada",
-  description: "Propone marcar que llegó un pedido de materiales. Requiere el número del pedido tal como salió en la última consulta_solicitudes_material de esta conversación (si no lo tenés, consultá primero). NUNCA aplica el cambio directo: el sistema pide confirmación.",
+  description: "Propone marcar que llegó un pedido de materiales. Requiere el número del pedido tal como salió en la última consulta_solicitudes_material de esta conversación (si no lo tienes, consulta primero). NUNCA aplica el cambio directo: el sistema pide confirmación.",
   input_schema: {
     type: "object",
     properties: {
@@ -192,13 +192,13 @@ export async function prepararCrearSolicitud(
     }
     const instr = input.noEntendi === true && !faltan.length
       ? "No se entendió el pedido. Pedile que diga qué materiales, cuánto y para qué obra. No adivines ni propongas materiales."
-      : `Preguntale SOLO esto, en un mensaje corto:\n${faltan.join("\n")}`;
+      : `Pregúntale SOLO esto, en un mensaje corto:\n${faltan.join("\n")}`;
     return { mensaje: instr, mat: { ...mat, borrador } };
   }
 
   if (!fecha && !b.fecha_preguntada) {
     borrador.fecha_preguntada = true;
-    return { mensaje: "Pedido completo salvo la fecha. Preguntale una sola vez para cuándo lo necesita (ej. hoy, mañana, el lunes). Si responde sin fecha o no sabe, volvé a llamar crear_solicitud_material sin fechaNecesaria.", mat: { ...mat, borrador } };
+    return { mensaje: "Pedido completo salvo la fecha. Pregúntale una sola vez para cuándo lo necesita (ej. hoy, mañana, el lunes). Si responde sin fecha o no sabe, vuelve a llamar crear_solicitud_material sin fechaNecesaria.", mat: { ...mat, borrador } };
   }
 
   // Pedidos abiertos de esa obra en los últimos 7 días.
@@ -276,13 +276,13 @@ export async function consultarSolicitudes(supabase: any, acceso: Acceso, input:
 export async function prepararMarcarLlegada(supabase: any, acceso: Acceso, input: Record<string, unknown>, mat: MatEstado) {
   const n = Number(input.numero);
   const ref = (mat.mostradas ?? []).find((m) => m.n === n);
-  if (!ref) return { mensaje: "Ese número no corresponde a un pedido mostrado en esta conversación. Consultá los pedidos de nuevo (consultar_solicitudes_material) y usá el número que salga." };
+  if (!ref) return { mensaje: "Ese número no corresponde a un pedido mostrado en esta conversación. Consulta los pedidos de nuevo (consultar_solicitudes_material) y usa el número que salga." };
 
   const { data: s, error } = await supabase.from("solicitudes_material")
     .select("id, estado, project_id, obra:projects(nombre), items:solicitud_material_items(id, material, cantidad, unidad, cantidad_recibida)")
     .eq("id", ref.id).eq("empresa_id", acceso.empresaId).maybeSingle();
   if (error) throw error;
-  if (!s) return { mensaje: "No encontré ese pedido en tu empresa. Consultá de nuevo." };
+  if (!s) return { mensaje: "No encontré ese pedido en tu empresa. Consulta de nuevo." };
   if (!["solicitado", "comprado", "recibido_parcial"].includes(s.estado)) {
     return { mensaje: `Ese pedido está ${ETIQUETA[s.estado] ?? s.estado}; no se puede marcar llegada.` };
   }
@@ -297,10 +297,10 @@ export async function prepararMarcarLlegada(supabase: any, acceso: Acceso, input
   const faltantes = Array.isArray(input.faltantes)
     ? (input.faltantes as any[]).map((f) => ({ material: String(f?.material ?? ""), cantidad: Number(f?.cantidad) }))
     : [];
-  if (faltantes.length === 0) return { mensaje: "Preguntale qué faltó y cuánto." };
+  if (faltantes.length === 0) return { mensaje: "Pregúntale qué faltó y cuánto." };
   const { recibidos, noEncontrados } = emparejarFaltantes(items, faltantes);
   if (noEncontrados.length) {
-    return { mensaje: `No calzan con el pedido: ${noEncontrados.join(", ")}. El pedido trae: ${itemsEnLinea(items)}. Preguntale cuál faltó.` };
+    return { mensaje: `No calzan con el pedido: ${noEncontrados.join(", ")}. El pedido trae: ${itemsEnLinea(items)}. Pregúntale cuál faltó.` };
   }
   const lineasFalta = items
     .map((it) => ({ ...it, falta: Number(it.cantidad) - (recibidos.find((r) => r.id === it.id)?.cantidad_recibida ?? Number(it.cantidad)) }))
@@ -385,20 +385,20 @@ export async function ejecutarMaterial(
 // ── Prompt ────────────────────────────────────────────────────────
 export function seccionPromptMateriales(hoy: string, pendiente: PropuestaMaterial | null): string {
   const pend = pendiente && pendiente.accion === "crear_solicitud_material"
-    ? `\nPEDIDO PENDIENTE QUE EL USUARIO ESTÁ CORRIGIENDO: obra "${pendiente.obra_nombre}", ítems ${JSON.stringify(pendiente.items)}, fecha ${pendiente.fecha_necesaria ?? "sin fecha"}. Aplicá la corrección del último mensaje y volvé a llamar crear_solicitud_material con el pedido COMPLETO corregido (obra + todos los ítems + fecha).\n`
+    ? `\nPEDIDO PENDIENTE QUE EL USUARIO ESTÁ CORRIGIENDO: obra "${pendiente.obra_nombre}", ítems ${JSON.stringify(pendiente.items)}, fecha ${pendiente.fecha_necesaria ?? "sin fecha"}. Aplica la corrección del último mensaje y vuelve a llamar crear_solicitud_material con el pedido COMPLETO corregido (obra + todos los ítems + fecha).\n`
     : "";
   return `
 
 # Pedidos de materiales (crear_solicitud_material, consultar_solicitudes_material, marcar_llegada)
 Hoy es ${diaSemana(hoy)} ${hoy} (Chile). Mañana es ${sumarDias(hoy, 1)}.
-- Cuando pidan materiales ("manda", "necesito", "pide", "pa la obra X…"), llamá crear_solicitud_material SIEMPRE, aunque falten datos o no se entienda: el sistema decide qué preguntar. Corregí ortografía del material y pasá la cantidad como número; NUNCA inventes cantidades, materiales ni obras.
+- Cuando pidan materiales ("manda", "necesito", "pide", "pa la obra X…"), llama crear_solicitud_material SIEMPRE, aunque falten datos o no se entienda: el sistema decide qué preguntar. Corrige ortografía del material y pasa la cantidad como número; NUNCA inventes cantidades, materiales ni obras.
 - Si un mensaje trae pedidos para varias obras, una llamada por obra en el mismo turno.
-- La confirmación del pedido la muestra el sistema: no la escribas vos ni la adelantes.
+- La confirmación del pedido la muestra el sistema: no la escribas tú ni la adelantes.
 - Si el resultado de la tool te dice qué preguntar, preguntá SOLO eso, corto.
 - La IA no compra, no toca montos, no registra egresos. Si preguntan por precios o facturas a pagar, eso lo ve la Coni en la app.
-- "¿se compró lo de X?", "¿llegó lo de X?": consultar_solicitudes_material con la obra. Respondé en líneas: obra, estado, ítems, proveedor y fechas si hay. Si una fila trae "llego", mencioná "¿llegó?".
+- "¿se compró lo de X?", "¿llegó lo de X?": consultar_solicitudes_material con la obra. Responde en líneas: obra, estado, ítems, proveedor y fechas si hay. Si una fila trae "llego", menciona "¿llegó?".
 - "Llegó todo / llegó lo de X / faltó Y": primero consultar_solicitudes_material (si no lo hiciste en esta conversación) y luego marcar_llegada con el número del pedido. Si hay más de un pedido posible, preguntá cuál.
-- Si mandan una foto, el sistema pregunta de qué pedido es; vos no hacés nada.
+- Si mandan una foto, el sistema pregunta de qué pedido es; tú no haces nada.
 ${pend}
 Ejemplos:
 Usuario: "pa candelaria 1 palet de sement, 4 mayas y 8 sacos de yezo pa mañana"
@@ -406,9 +406,9 @@ Usuario: "pa candelaria 1 palet de sement, 4 mayas y 8 sacos de yezo pa mañana"
 
 Usuario: "manda fierro pa quillayes"
 [llamás crear_solicitud_material con obraNombre "quillayes", items [{material:"fierro"}] sin cantidad — el resultado te dice que falta la cantidad]
-Vos: "¿Cuánto fierro y de qué medida?"
+Tú: "¿Cuánto fierro y de qué medida?"
 
 Usuario: "lo mismo de la otra vez"
 [llamás crear_solicitud_material con noEntendi=true y textoOriginal el mensaje — no adivines qué fue "la otra vez"]
-Vos: "No te entendí: ¿qué materiales, cuánto y para qué obra?"`;
+Tú: "No te entendí: ¿qué materiales, cuánto y para qué obra?"`;
 }

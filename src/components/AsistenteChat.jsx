@@ -154,7 +154,7 @@ export default function AsistenteChat() {
             {mensajes.length === 0 && (
               <div className="text-center py-8 px-4">
                 <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  Preguntame por egresos, documentos, cuentas por pagar/cobrar o ventas adicionales.
+                  Pregúntame por egresos, documentos, cuentas por pagar/cobrar o ventas adicionales.
                 </p>
                 <p className="text-[11px] mt-2" style={{ color: 'var(--subtle)' }}>
                   Ej. "facturas de Sodimac de este mes" o "cuánto gastamos en materiales en agosto"
@@ -209,7 +209,7 @@ export default function AsistenteChat() {
               ref={inputRef}
               type="text"
               className="input flex-1"
-              placeholder="Escribí tu pregunta..."
+              placeholder="Escribe tu pregunta..."
               value={pregunta}
               onChange={e => setPregunta(e.target.value)}
               disabled={loading}

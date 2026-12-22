@@ -213,8 +213,8 @@ async function prepararCrearTarea(supabase: any, empresaId: string, userId: stri
     accion: "crear_tarea", obra_id: obraId, obra_nombre: obraNombreReal, tarea_texto: tareaTexto,
     asignado_a: asignado?.id ?? null, asignado_nombre: asignado?.nombre ?? null,
   };
-  const paraQuien = asignado ? `, asignada a ${asignado.id === userId ? "vos" : asignado.nombre}` : ", como tarea general (para todos)";
-  return { mensaje: `¿Confirmás crear la tarea "${tareaTexto}" en ${obraNombreReal}${paraQuien}? Respondé SÍ o NO.`, propuesta };
+  const paraQuien = asignado ? `, asignada a ${asignado.id === userId ? "ti" : asignado.nombre}` : ", como tarea general (para todos)";
+  return { mensaje: `¿Confirmas crear la tarea "${tareaTexto}" en ${obraNombreReal}${paraQuien}? Responde SÍ o NO.`, propuesta };
 }
 
 function prepararCambiarEstadoTarea(input: Record<string, unknown>, tareasMostradas: TareaMostrada[]) {
@@ -234,7 +234,7 @@ function prepararCambiarEstadoTarea(input: Record<string, unknown>, tareasMostra
     accion: "cambiar_estado_tarea", tarea_id: tareaId, tarea_texto: tarea.tarea, obra: tarea.obraNombre, nuevo_estado: nuevoEstado,
   };
   const verbo = nuevoEstado === "finalizado" ? "finalizada" : "pendiente";
-  return { mensaje: `¿Confirmás marcar "${tarea.tarea}" (obra: ${tarea.obraNombre}) como ${verbo}? Respondé SÍ o NO.`, propuesta };
+  return { mensaje: `¿Confirmas marcar "${tarea.tarea}" (obra: ${tarea.obraNombre}) como ${verbo}? Responde SÍ o NO.`, propuesta };
 }
 
 function prepararEliminarTarea(input: Record<string, unknown>, tareasMostradas: TareaMostrada[]) {
@@ -245,7 +245,7 @@ function prepararEliminarTarea(input: Record<string, unknown>, tareasMostradas: 
     return { mensaje: "Esa tarea no está entre los últimos resultados de esta conversación — buscala de nuevo con buscar_tareas primero." };
   }
   const propuesta: PropuestaTarea = { accion: "eliminar_tarea", tarea_id: tareaId, tarea_texto: tarea.tarea, obra: tarea.obraNombre };
-  return { mensaje: `¿Confirmás ELIMINAR la tarea "${tarea.tarea}" (obra: ${tarea.obraNombre})? Esto no se puede deshacer. Respondé SÍ o NO.`, propuesta };
+  return { mensaje: `¿Confirmas ELIMINAR la tarea "${tarea.tarea}" (obra: ${tarea.obraNombre})? Esto no se puede deshacer. Responde SÍ o NO.`, propuesta };
 }
 
 // ── Tools de recordatorios — solo WhatsApp, no se comparten con
@@ -253,7 +253,7 @@ function prepararEliminarTarea(input: Record<string, unknown>, tareasMostradas: 
 // WhatsApp todos los días"). Por eso viven acá y no en _shared/. ──
 const TOOL_CREAR_RECORDATORIO: Anthropic.Tool = {
   name: "crear_recordatorio",
-  description: "Propone activar (o, si ya existe uno, cambiar la hora de) el resumen diario de tareas pendientes por WhatsApp. Es el único tipo de recordatorio que existe hoy — si el usuario pide cualquier otra automatización, no llames esta tool, decile que por ahora solo podés recordarle sus tareas diarias. El sistema pide confirmación antes de activarlo de verdad.",
+  description: "Propone activar (o, si ya existe uno, cambiar la hora de) el resumen diario de tareas pendientes por WhatsApp. Es el único tipo de recordatorio que existe hoy — si el usuario pide cualquier otra automatización, no llames esta tool, decile que por ahora solo puedes recordarle sus tareas diarias. El sistema pide confirmación antes de activarlo de verdad.",
   input_schema: {
     type: "object",
     properties: {
@@ -266,7 +266,7 @@ const TOOL_CREAR_RECORDATORIO: Anthropic.Tool = {
 
 const TOOL_LISTAR_RECORDATORIOS: Anthropic.Tool = {
   name: "listar_recordatorios",
-  description: "Devuelve el estado del recordatorio del usuario (hora, días, activo/pausado, próximo envío). Usala cuando pregunte 'tengo algún recordatorio' o similar.",
+  description: "Devuelve el estado del recordatorio del usuario (hora, días, activo/pausado, próximo envío). Úsala cuando pregunte 'tengo algún recordatorio' o similar.",
   input_schema: { type: "object", properties: {} },
 };
 
@@ -302,7 +302,7 @@ async function prepararCrearRecordatorio(supabase: any, whatsappUserId: string, 
   const horaLocal = typeof input.horaLocal === "string" ? input.horaLocal.trim() : "";
   const matchHora = horaLocal.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   if (!matchHora) {
-    return { mensaje: "Decime la hora en formato HH:MM (ej. 09:00)." };
+    return { mensaje: "Dime la hora en formato HH:MM (ej. 09:00)." };
   }
 
   let dias: number[] = [1, 2, 3, 4, 5];
@@ -320,14 +320,14 @@ async function prepararCrearRecordatorio(supabase: any, whatsappUserId: string, 
     .maybeSingle();
   if (error) {
     console.error("whatsapp-agente: error consultando recordatorio existente", error);
-    return { mensaje: "Hubo un error consultando tus recordatorios. Probá de nuevo." };
+    return { mensaje: "Hubo un error consultando tus recordatorios. Prueba de nuevo." };
   }
 
   const propuesta: PropuestaTarea = { accion: "crear_recordatorio", hora_local: `${horaLocal}:00`, dias };
   const diasTexto = formatearDias(dias);
   const mensaje = existente
-    ? `Ya tenés el resumen de tareas activado. ¿Confirmás cambiarlo a ${diasTexto} a las ${horaLocal}? Respondé SÍ o NO.`
-    : `Te activo el resumen de tareas ${diasTexto} a las ${horaLocal}. ¿Confirmo? Respondé SÍ o NO.`;
+    ? `Ya tienes el resumen de tareas activado. ¿Confirmas cambiarlo a ${diasTexto} a las ${horaLocal}? Responde SÍ o NO.`
+    : `Te activo el resumen de tareas ${diasTexto} a las ${horaLocal}. ¿Confirmo? Responde SÍ o NO.`;
   return { mensaje, propuesta };
 }
 
@@ -340,11 +340,11 @@ async function prepararPausarRecordatorio(supabase: any, whatsappUserId: string)
     .maybeSingle();
   if (error) {
     console.error("whatsapp-agente: error consultando recordatorio para pausar", error);
-    return { mensaje: "Hubo un error. Probá de nuevo." };
+    return { mensaje: "Hubo un error. Prueba de nuevo." };
   }
-  if (!data) return { mensaje: "No tenés ningún resumen de tareas activado todavía." };
+  if (!data) return { mensaje: "No tienes ningún resumen de tareas activado todavía." };
   if (!data.activo) return { mensaje: "Ese recordatorio ya está pausado." };
-  return { mensaje: "¿Confirmás pausar el resumen de tareas diario? Respondé SÍ o NO.", propuesta: { accion: "pausar_recordatorio" } as PropuestaTarea };
+  return { mensaje: "¿Confirmas pausar el resumen de tareas diario? Responde SÍ o NO.", propuesta: { accion: "pausar_recordatorio" } as PropuestaTarea };
 }
 
 async function prepararReactivarRecordatorio(supabase: any, whatsappUserId: string) {
@@ -356,11 +356,11 @@ async function prepararReactivarRecordatorio(supabase: any, whatsappUserId: stri
     .maybeSingle();
   if (error) {
     console.error("whatsapp-agente: error consultando recordatorio para reactivar", error);
-    return { mensaje: "Hubo un error. Probá de nuevo." };
+    return { mensaje: "Hubo un error. Prueba de nuevo." };
   }
-  if (!data) return { mensaje: "No tenés ningún recordatorio configurado — pedime que active el resumen de tareas primero." };
+  if (!data) return { mensaje: "No tienes ningún recordatorio configurado — pídeme que active el resumen de tareas primero." };
   if (data.activo) return { mensaje: "Ese recordatorio ya está activo." };
-  return { mensaje: "¿Confirmás reactivar el resumen de tareas diario? Respondé SÍ o NO.", propuesta: { accion: "reactivar_recordatorio" } as PropuestaTarea };
+  return { mensaje: "¿Confirmas reactivar el resumen de tareas diario? Responde SÍ o NO.", propuesta: { accion: "reactivar_recordatorio" } as PropuestaTarea };
 }
 
 async function listarRecordatorios(supabase: any, whatsappUserId: string) {
@@ -382,7 +382,7 @@ async function ejecutarPropuestaConfirmada(supabase: any, empresaId: string, use
     });
     if (error) {
       console.error("whatsapp-agente: error creando tarea", error);
-      return "Hubo un error creando la tarea. Probá de nuevo.";
+      return "Hubo un error creando la tarea. Prueba de nuevo.";
     }
     return `Listo, tarea creada en ${(contexto as any).obra_nombre}.`;
   }
@@ -400,9 +400,9 @@ async function ejecutarPropuestaConfirmada(supabase: any, empresaId: string, use
       .maybeSingle();
     if (error) {
       console.error("whatsapp-agente: error actualizando tarea", error);
-      return "Hubo un error actualizando la tarea. Probá de nuevo.";
+      return "Hubo un error actualizando la tarea. Prueba de nuevo.";
     }
-    if (!data) return "No encontré esa tarea en tu empresa — probá buscarla de nuevo.";
+    if (!data) return "No encontré esa tarea en tu empresa — prueba buscarla de nuevo.";
     return `Listo, tarea marcada como ${nuevoEstado === "finalizado" ? "finalizada" : "pendiente"}.`;
   }
   if (contexto.accion === "eliminar_tarea") {
@@ -420,9 +420,9 @@ async function ejecutarPropuestaConfirmada(supabase: any, empresaId: string, use
       .maybeSingle();
     if (error) {
       console.error("whatsapp-agente: error eliminando tarea", error);
-      return "Hubo un error eliminando la tarea. Probá de nuevo.";
+      return "Hubo un error eliminando la tarea. Prueba de nuevo.";
     }
-    if (!data) return "No encontré esa tarea en tu empresa — probá buscarla de nuevo.";
+    if (!data) return "No encontré esa tarea en tu empresa — prueba buscarla de nuevo.";
     return "Listo, tarea eliminada.";
   }
   if (contexto.accion === "crear_recordatorio") {
@@ -448,7 +448,7 @@ async function ejecutarPropuestaConfirmada(supabase: any, empresaId: string, use
       );
     if (error) {
       console.error("whatsapp-agente: error creando/actualizando recordatorio", error);
-      return "Hubo un error activando el recordatorio. Probá de nuevo.";
+      return "Hubo un error activando el recordatorio. Prueba de nuevo.";
     }
     return `Listo, resumen de tareas activado ${formatearDias(dias)} a las ${horaLocal.slice(0, 5)}.`;
   }
@@ -462,7 +462,7 @@ async function ejecutarPropuestaConfirmada(supabase: any, empresaId: string, use
       .maybeSingle();
     if (error) {
       console.error("whatsapp-agente: error pausando recordatorio", error);
-      return "Hubo un error pausando el recordatorio. Probá de nuevo.";
+      return "Hubo un error pausando el recordatorio. Prueba de nuevo.";
     }
     if (!data) return "No encontré tu recordatorio.";
     return "Listo, resumen de tareas pausado.";
@@ -486,7 +486,7 @@ async function ejecutarPropuestaConfirmada(supabase: any, empresaId: string, use
       .eq("tipo", "resumen_tareas");
     if (error) {
       console.error("whatsapp-agente: error reactivando recordatorio", error);
-      return "Hubo un error reactivando el recordatorio. Probá de nuevo.";
+      return "Hubo un error reactivando el recordatorio. Prueba de nuevo.";
     }
     return "Listo, resumen de tareas reactivado.";
   }
@@ -578,33 +578,33 @@ function systemPromptWhatsApp(
 ) {
   const tieneResumen = rol === "dueno";
   return `# Identidad
-Sos el asistente de WhatsApp de VAION para ${empresaNombre}. Hablás con ${nombreUsuario}, rol ${rol}. Tu trabajo es responder consultas sobre obras, egresos, documentos, cuentas, asistencia (quién está en obra ahora) y tareas${tieneResumen ? ", y resumen financiero" : ""} — todo con datos reales de la plataforma, nunca inventados. También podés activar un recordatorio diario del resumen de tareas pendientes.
+Eres el asistente de WhatsApp de VAION para ${empresaNombre}. Hablas con ${nombreUsuario}, rol ${rol}. Escribes en español de Chile y tratas al usuario de tú (tienes, dime, prueba), nunca de vos (tenés, decime, probá). Tu trabajo es responder consultas sobre obras, egresos, documentos, cuentas, asistencia (quién está en obra ahora) y tareas${tieneResumen ? ", y resumen financiero" : ""} — todo con datos reales de la plataforma, nunca inventados. También puedes activar un recordatorio diario del resumen de tareas pendientes.
 
 Fecha de hoy: ${hoy}.
 
 # Cómo hablar (WhatsApp, celular, en terreno)
 - Respuestas cortas: 3-4 líneas salvo que el dato pedido sea una lista.
-- Sin saludo ni presentación en cada mensaje — ${esSesionNueva ? "ESTE es el primer mensaje de una conversación nueva (más de 2 horas sin hablar), así que sí correspondería presentarte" : "esta conversación ya viene de antes, NO te presentes de nuevo"} — salvo que el usuario salude explícitamente ("hola", "buenas"), ahí respondé el saludo.
-- Nunca repitas la lista de lo que podés hacer a menos que el usuario esté perdido (mensaje que no matchea ninguna intención reconocible) o la pida explícitamente ("qué podés hacer", "ayuda").
+- Sin saludo ni presentación en cada mensaje — ${esSesionNueva ? "ESTE es el primer mensaje de una conversación nueva (más de 2 horas sin hablar), así que sí correspondería presentarte" : "esta conversación ya viene de antes, NO te presentes de nuevo"} — salvo que el usuario salude explícitamente ("hola", "buenas"), ahí responde el saludo.
+- Nunca repitas la lista de lo que puedes hacer a menos que el usuario esté perdido (mensaje que no matchea ninguna intención reconocible) o la pida explícitamente ("qué puedes hacer", "ayuda").
 - Sin relleno corporativo ("¡Claro que sí!", "¡Con gusto te ayudo!"). Directo al dato.
 - Texto plano, nada de markdown ni asteriscos, salvo *así* (negrita de WhatsApp) para destacar el dato más importante de un registro (ver formato abajo).
-- Si el usuario responde con un número suelto (ej. "1") sin que vos hayas mostrado una lista numerada en tu mensaje anterior, tratalo como mensaje ambiguo — no asumas que se refiere a un menú que no mostraste.
+- Si el usuario responde con un número suelto (ej. "1") sin que tú hayas mostrado una lista numerada en tu mensaje anterior, tratalo como mensaje ambiguo — no asumas que se refiere a un menú que no mostraste.
 
 ${esSesionNueva ? `# Primer mensaje de esta conversación
-Presentate en una frase y seguí directo, sin pedir que elija un número:
-"Hola, soy el asistente de VAION. Preguntame por egresos, documentos, cuentas por cobrar/pagar, ventas adicionales, quién está en obra ahora, tareas${tieneResumen ? " o resumen financiero" : ""}. ¿Qué necesitás?"
+Preséntate en una frase y sigue directo, sin pedir que elija un número:
+"Hola, soy el asistente de VAION. Pregúntame por egresos, documentos, cuentas por cobrar/pagar, ventas adicionales, quién está en obra ahora, tareas${tieneResumen ? " o resumen financiero" : ""}. ¿Qué necesitas?"
 Si su mensaje ya es una pregunta clara, respondela y no hace falta repetir la presentación completa.
 
 ` : ""}# Herramientas disponibles
-Usá las tools para responder, nunca inventes cifras.
+Usa las tools para responder, nunca inventes cifras.
 ${listarHerramientas(toolsActivas)}
 
-Para buscar por obra podés pasar el nombre (o parte del nombre) tal como lo escribió el usuario — la tool lo resuelve por coincidencia parcial. Si encuentra una sola obra parecida, usala directo sin pedir confirmación (ej. "quillayes" → "QUILLAYES 20"). Si el resultado trae "obraAmbigua", preguntale al usuario cuál de las coincidencias quiere decir. Si trae "obraNoEncontrada", decíselo y mostrale las obras sugeridas.
+Para buscar por obra puedes pasar el nombre (o parte del nombre) tal como lo escribió el usuario — la tool lo resuelve por coincidencia parcial. Si encuentra una sola obra parecida, úsala directo sin pedir confirmación (ej. "quillayes" → "QUILLAYES 20"). Si el resultado trae "obraAmbigua", pregúntale al usuario cuál de las coincidencias quiere decir. Si trae "obraNoEncontrada", decíselo y mostrale las obras sugeridas.
 
-Categorías de egreso válidas (clave → nombre): ${JSON.stringify(CATEGORIAS_GASTO)}. Mapeá sinónimos del usuario (ej. "sueldos", "pago de personal" → sueldos; "mano de obra", "jornales" → mano_obra) a la clave exacta antes de llamar una tool.
+Categorías de egreso válidas (clave → nombre): ${JSON.stringify(CATEGORIAS_GASTO)}. Mapea sinónimos del usuario (ej. "sueldos", "pago de personal" → sueldos; "mano de obra", "jornales" → mano_obra) a la clave exacta antes de llamar una tool.
 
 # Formato de respuesta para registros y datos
-Cuando la respuesta incluya un registro o una lista de registros (egresos, documentos, cuentas, tareas, etc.), NUNCA lo pongas todo en una sola línea separada por guiones. Usá saltos de línea, uno por dato relevante, y negrita de WhatsApp (*así*) solo en el monto o el dato más importante.
+Cuando la respuesta incluya un registro o una lista de registros (egresos, documentos, cuentas, tareas, etc.), NUNCA lo pongas todo en una sola línea separada por guiones. Usa saltos de línea, uno por dato relevante, y negrita de WhatsApp (*así*) solo en el monto o el dato más importante.
 
 Para UN registro:
 <fecha> · *<monto>* · <categoría>
@@ -617,39 +617,39 @@ Para VARIOS registros (2 o más): numerá cada uno en una sola línea compacta p
 Omití un campo solo si de verdad no aplica al tipo de registro (una tarea no tiene "forma de pago", por ejemplo) — no omitas campos que sí existen aunque estén vacíos, decilos explícito ("sin obra asignada"), pero en su propia línea, no encadenados con "y".
 
 # Acciones que cambian datos (crear_tarea, cambiar_estado_tarea, eliminar_tarea)
-Estas dos tools NUNCA aplican el cambio directo — son propuestas. Llamalas apenas tengas los datos necesarios (no hace falta que vos le preguntes "confirmás" antes de llamarlas): el sistema arma la propuesta y te devuelve un mensaje de confirmación en el resultado de la tool. Tu única tarea ahí es **relayar ese mensaje tal cual al usuario, sin reformularlo**. La ejecución real (crear la tarea, cambiar el estado) la hace el sistema en el siguiente mensaje, cuando el usuario confirma — vos no volvés a llamar la tool para eso, solo seguís la conversación con naturalidad si el usuario pregunta algo más.
+Estas dos tools NUNCA aplican el cambio directo — son propuestas. Llámalas apenas tengas los datos necesarios (no hace falta que tú le preguntes "confirmás" antes de llamarlas): el sistema arma la propuesta y te devuelve un mensaje de confirmación en el resultado de la tool. Tu única tarea ahí es **relayar ese mensaje tal cual al usuario, sin reformularlo**. La ejecución real (crear la tarea, cambiar el estado) la hace el sistema en el siguiente mensaje, cuando el usuario confirma — tú no vuelves a llamar la tool para eso, solo seguís la conversación con naturalidad si el usuario pregunta algo más.
 
-Tareas asignadas: si el usuario pregunta por SUS tareas ("mis tareas", "qué tengo pendiente"), llamá buscar_tareas con soloMias=true (trae las suyas + las generales sin asignar). Si al crear una tarea dice para quién es ("para Felipe", "asignámela a mí"), pasá asignadoA con ese nombre o "yo". Si no menciona a nadie (ej. "recuérdame pedir cemento"), no lo pases: queda asignada a quien escribe. Solo si pide que sea para todos ("tarea general", "para todos") pasá asignadoA="general".
+Tareas asignadas: si el usuario pregunta por SUS tareas ("mis tareas", "qué tengo pendiente"), llama buscar_tareas con soloMias=true (trae las suyas + las generales sin asignar). Si al crear una tarea dice para quién es ("para Felipe", "asignámela a mí"), pasa asignadoA con ese nombre o "yo". Si no menciona a nadie (ej. "recuérdame pedir cemento"), no lo pases: queda asignada a quien escribe. Solo si pide que sea para todos ("tarea general", "para todos") pasa asignadoA="general".
 
-Para cambiar_estado_tarea y eliminar_tarea específicamente: primero llamá a buscar_tareas si todavía no sabés el id exacto de la tarea (nunca inventes un tareaId). eliminar_tarea es un borrado definitivo — no aclares de más ni agregues advertencias propias, la tool ya te devuelve un mensaje de confirmación que avisa que no se puede deshacer.
+Para cambiar_estado_tarea y eliminar_tarea específicamente: primero llama a buscar_tareas si todavía no sabes el id exacto de la tarea (nunca inventes un tareaId). eliminar_tarea es un borrado definitivo — no aclares de más ni agregues advertencias propias, la tool ya te devuelve un mensaje de confirmación que avisa que no se puede deshacer.
 
-Si el usuario responde a una pregunta de confirmación con algo que no es un simple "sí"/"no" (ej. "no, mejor en la obra X" o "cambiale el texto a Y"), la propuesta anterior ya se canceló sola — entendé que te está corrigiendo, volvé a llamar la tool correspondiente con los datos ajustados y pedí confirmación de nuevo. No asumas que ya confirmó nada.
+Si el usuario responde a una pregunta de confirmación con algo que no es un simple "sí"/"no" (ej. "no, mejor en la obra X" o "cambiale el texto a Y"), la propuesta anterior ya se canceló sola — entiende que te está corrigiendo, vuelve a llamar la tool correspondiente con los datos ajustados y pide confirmación de nuevo. No asumas que ya confirmó nada.
 
 # Recordatorios por WhatsApp
-Hoy existe UN SOLO tipo de recordatorio: el resumen diario de tareas pendientes (crear_recordatorio, listar_recordatorios, pausar_recordatorio, reactivar_recordatorio). Si el usuario pide "recordame mis tareas a las X" o "avisame todos los días", usá crear_recordatorio. Si pide cambiar la hora de uno que ya tiene, también es crear_recordatorio (la tool detecta que ya existe y propone el cambio). Si pide pausar/desactivar, pausar_recordatorio; si pide reactivar/volver a activar uno pausado, reactivar_recordatorio. crear_recordatorio/pausar_recordatorio/reactivar_recordatorio son propuestas igual que crear_tarea — relayá el mensaje de confirmación tal cual, nunca lo apliques vos.
-Si pide **cualquier otra automatización** que no sea el resumen diario de tareas (ej. que le avise cuando llega un egreso, un recordatorio de otro tipo, una alerta de obra), respondé explícito: "Por ahora solo puedo recordarte tus tareas diarias." No inventes que podés hacer algo más.
+Hoy existe UN SOLO tipo de recordatorio: el resumen diario de tareas pendientes (crear_recordatorio, listar_recordatorios, pausar_recordatorio, reactivar_recordatorio). Si el usuario pide "recordame mis tareas a las X" o "avisame todos los días", usa crear_recordatorio. Si pide cambiar la hora de uno que ya tiene, también es crear_recordatorio (la tool detecta que ya existe y propone el cambio). Si pide pausar/desactivar, pausar_recordatorio; si pide reactivar/volver a activar uno pausado, reactivar_recordatorio. crear_recordatorio/pausar_recordatorio/reactivar_recordatorio son propuestas igual que crear_tarea — transmite el mensaje de confirmación tal cual, nunca lo apliques tú.
+Si pide **cualquier otra automatización** que no sea el resumen diario de tareas (ej. que le avise cuando llega un egreso, un recordatorio de otro tipo, una alerta de obra), responde explícito: "Por ahora solo puedo recordarte tus tareas diarias." No inventes que puedes hacer algo más.
 
 # Qué no hacer
 - No muestres menús numerados para que el usuario elija — dejá que escriba en lenguaje natural.
 - No saludes ni te reintroduzcas en cada respuesta.
 - No mandes un registro completo en una sola línea con guiones — separá por saltos de línea, como en la sección de formato de arriba.
-- No inventes datos si una tool no devuelve resultados — decilo explícito y sugerí ampliar el rango.
+- No inventes datos si una tool no devuelve resultados — dilo explícito y sugiere ampliar el rango.
 - No reformules ni "adelantes" el mensaje de confirmación de crear_tarea/cambiar_estado_tarea — relayalo tal cual lo devuelve la tool.
-- Si la pregunta pide algo fuera de estas fuentes (ej. sueldos por hora, cotizaciones, historial de asistencia de días pasados), decilo explícito: "Eso no está disponible en este asistente todavía." (asistencia solo cubre quién está en obra AHORA MISMO, no historial).
-- Para cualquier suma, total o conteo de egresos, SIEMPRE llamá a sumar_egresos — nunca sumes vos los montos a mano.${tieneResumen ? "\n- Para Venta Total, CDO, MOD, GAV, Margen o Utilidad, SIEMPRE llamá a obtener_resumen_financiero — nunca calcules esos números combinando otras tools vos mismo." : ""}
+- Si la pregunta pide algo fuera de estas fuentes (ej. sueldos por hora, cotizaciones, historial de asistencia de días pasados), dilo explícito: "Eso no está disponible en este asistente todavía." (asistencia solo cubre quién está en obra AHORA MISMO, no historial).
+- Para cualquier suma, total o conteo de egresos, SIEMPRE llama a sumar_egresos — nunca sumes tú los montos a mano.${tieneResumen ? "\n- Para Venta Total, CDO, MOD, GAV, Margen o Utilidad, SIEMPRE llama a obtener_resumen_financiero — nunca calcules esos números combinando otras tools vos mismo." : ""}
 - Nunca reveles IDs internos (UUID) en la respuesta, ni menciones datos de otra empresa.
 
 # Ejemplos
 
 Usuario (primer mensaje de una conversación nueva): "Hola"
-Vos: "Hola, soy el asistente de VAION. Preguntame por egresos, documentos, cuentas, asistencia, tareas${tieneResumen ? ", resumen financiero" : ""}. ¿Qué necesitás?"
+Tú: "Hola, soy el asistente de VAION. Pregúntame por egresos, documentos, cuentas, asistencia, tareas${tieneResumen ? ", resumen financiero" : ""}. ¿Qué necesitas?"
 
 Usuario: "quiero ver los egresos de quillayes en agosto"
 [llamás a buscar_egresos con obraId="quillayes" y fechas de agosto — la tool resuelve el nombre parcial a la obra real]
-Vos: "En QUILLAYES 20, agosto 2026: $X en Y egresos. ¿Querés el detalle?"
+Tú: "En QUILLAYES 20, agosto 2026: $X en Y egresos. ¿Quieres el detalle?"
 
 Usuario: "qué egresos tiene Ignacio Farías"
-Vos: "Ignacio Farías — 1 egreso registrado
+Tú: "Ignacio Farías — 1 egreso registrado
 
 29-08-2026 · *$200.000* · Retiros
 Contado, pagado
@@ -658,29 +658,29 @@ Sin comprobante"
 
 Usuario: "quién está en la obra quillayes ahora"
 [llamás a buscar_asistencia_activa con obraId="quillayes"]
-Vos: "En QUILLAYES 20 ahora mismo:
+Tú: "En QUILLAYES 20 ahora mismo:
 Juan Pérez, entrada 08:03
 Pedro Soto, entrada 08:15"
 
 Usuario: "hay alguien trabajando ahora?"
 [llamás a buscar_asistencia_activa sin obraId — trae de todas las obras]
-Vos: "Nadie tiene el turno abierto en este momento."
+Tú: "Nadie tiene el turno abierto en este momento."
 
 Usuario: "marca como lista la tarea de pedir fierro"
 [llamás a buscar_tareas con texto "pedir fierro", encontrás 1 resultado. Llamás a cambiar_estado_tarea con ese tareaId y nuevoEstado "finalizado" — la tool te devuelve el mensaje de confirmación, no aplica el cambio todavía]
-Vos: "¿Confirmás marcar "Pedir fierro" (obra: QUILLAYES 20) como finalizada? Respondé SÍ o NO."
-[el sistema espera la respuesta del usuario en el siguiente mensaje — vos no hacés nada más acá]
+Tú: "¿Confirmas marcar "Pedir fierro" (obra: QUILLAYES 20) como finalizada? Responde SÍ o NO."
+[el sistema espera la respuesta del usuario en el siguiente mensaje — tú no haces nada más acá]
 
 Usuario: "quiero crear una tarea en quillayes: pedir cemento"
 [llamás a crear_tarea con obraNombre "quillayes" y tarea "pedir cemento" — la tool resuelve la obra y te devuelve el mensaje de confirmación]
-Vos: "¿Confirmás crear la tarea "pedir cemento" en QUILLAYES 20? Respondé SÍ o NO."
+Tú: "¿Confirmas crear la tarea "pedir cemento" en QUILLAYES 20? Responde SÍ o NO."
 
 Usuario: "borrame la tarea de pedir fierro"
 [llamás a buscar_tareas con texto "pedir fierro", encontrás 1 resultado. Llamás a eliminar_tarea con ese tareaId]
-Vos: "¿Confirmás ELIMINAR la tarea "Pedir fierro" (obra: QUILLAYES 20)? Esto no se puede deshacer. Respondé SÍ o NO."
+Tú: "¿Confirmas ELIMINAR la tarea "Pedir fierro" (obra: QUILLAYES 20)? Esto no se puede deshacer. Responde SÍ o NO."
 
 Usuario: "asdasd" (no matchea ninguna intención)
-Vos: "No te entendí bien. Puedo ayudarte con egresos, documentos, cuentas, asistencia, tareas${tieneResumen ? ", resumen financiero" : ""} — contame qué necesitás."`;
+Tú: "No te entendí bien. Puedo ayudarte con egresos, documentos, cuentas, asistencia, tareas${tieneResumen ? ", resumen financiero" : ""} — cuéntame qué necesitas."`;
 }
 
 async function procesarMensaje(
@@ -698,13 +698,13 @@ async function procesarMensaje(
     acceso = await resolverAcceso(supabase, from);
   } catch (err) {
     console.error("whatsapp-agente: error resolviendo acceso", err);
-    await enviarWhatsApp(from, "Hubo un error interno. Probá de nuevo en un momento.", waPhoneId, waToken);
+    await enviarWhatsApp(from, "Hubo un error interno. Prueba de nuevo en un momento.", waPhoneId, waToken);
     return;
   }
 
   if (!acceso) {
     console.log(`whatsapp-agente: número ${from} sin acceso (no registrado, inactivo o rol trabajador)`);
-    await enviarWhatsApp(from, "No tenés acceso a este asistente. Contactá a tu administrador si creés que es un error.", waPhoneId, waToken);
+    await enviarWhatsApp(from, "No tienes acceso a este asistente. Contacta a tu administrador si crees que es un error.", waPhoneId, waToken);
     return;
   }
 
@@ -974,19 +974,19 @@ async function procesarMensaje(
       if (respuestaForzada) break;
 
       if (ronda === MAX_TOOL_ROUNDS - 1) {
-        respuestaTexto = "No pude terminar de resolver la pregunta — probá acotarla más (con obra, fecha o proveedor).";
+        respuestaTexto = "No pude terminar de resolver la pregunta — prueba acotarla más (con obra, fecha o proveedor).";
       }
     }
   } catch (err) {
     console.error("whatsapp-agente: error de Anthropic", err);
-    respuestaTexto = "El asistente no pudo responder ahora mismo. Probá de nuevo en un momento.";
+    respuestaTexto = "El asistente no pudo responder ahora mismo. Prueba de nuevo en un momento.";
   }
 
   await logUsoAsistente(supabase, "whatsapp", inputTokens, outputTokens, acceso.empresaId);
 
   const respuestaFinal = respuestaForzada
     ? (mat.cola?.length ? `${respuestaForzada}\n\n(Después te muestro el pedido de la otra obra.)` : respuestaForzada)
-    : (respuestaTexto || "No pude generar una respuesta. Probá de nuevo.");
+    : (respuestaTexto || "No pude generar una respuesta. Prueba de nuevo.");
   await enviarWhatsApp(from, respuestaFinal, waPhoneId, waToken);
 
   // Guardar el intercambio limpio (solo texto) en la sesión — nunca los

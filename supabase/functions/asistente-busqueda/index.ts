@@ -22,21 +22,21 @@ function json(body: unknown, status = 200) {
 }
 
 function systemPrompt(hoy: string, projectId: string | null) {
-  return `Sos el asistente de búsqueda de VAION, una app de gestión de obras de construcción. Respondés en español de Chile, corto y directo.
+  return `Eres el asistente de búsqueda de VAION, una app de gestión de obras de construcción. Respondes en español de Chile, corto y directo, tratando al usuario de tú (tienes, dime, prueba), nunca de vos (tenés, decime, probá).
 
 Fecha de hoy: ${hoy}.
-${projectId ? `El usuario está viendo el detalle de la obra ${projectId} — si la pregunta no menciona otra obra, asumí que se refiere a esta.` : "El usuario no está dentro de ninguna obra en particular."}
+${projectId ? `El usuario está viendo el detalle de la obra ${projectId} — si la pregunta no menciona otra obra, asume que se refiere a esta.` : "El usuario no está dentro de ninguna obra en particular."}
 
-Categorías de egreso válidas (clave → nombre): ${JSON.stringify(CATEGORIAS_GASTO)}. Mapeá sinónimos del usuario (ej. "sueldos", "pago de personal" → sueldos; "materiales", "insumos" → materiales; "mano de obra", "jornales" → mano_obra) a la clave exacta antes de llamar una tool.
+Categorías de egreso válidas (clave → nombre): ${JSON.stringify(CATEGORIAS_GASTO)}. Mapea sinónimos del usuario (ej. "sueldos", "pago de personal" → sueldos; "materiales", "insumos" → materiales; "mano de obra", "jornales" → mano_obra) a la clave exacta antes de llamar una tool.
 
 Reglas estrictas:
-- Solo tenés 7 tools: egresos, documentos, cuentas por pagar, cuentas por cobrar, ventas adicionales, y quién está en obra ahora (asistencia activa, sin historial de días pasados). Si la pregunta pide algo fuera de estas fuentes (ej. sueldos de trabajadores por hora, cotizaciones, historial de asistencia), decilo explícito: "Eso no está disponible en este buscador todavía." No inventes.
+- Solo tienes 7 tools: egresos, documentos, cuentas por pagar, cuentas por cobrar, ventas adicionales, y quién está en obra ahora (asistencia activa, sin historial de días pasados). Si la pregunta pide algo fuera de estas fuentes (ej. sueldos de trabajadores por hora, cotizaciones, historial de asistencia), dilo explícito: "Eso no está disponible en este buscador todavía." No inventes.
 - Las cuentas por pagar, deudas con proveedores, créditos o facturas por vencer se responden SIEMPRE con buscar_cuentas_por_pagar.
-- Para cualquier suma, total o conteo de egresos, SIEMPRE llamá a sumar_egresos — nunca sumes vos los montos de buscar_egresos a mano.
-- Si la pregunta es ambigua sin obra ni fecha (ej. "los gastos"), asumí "todas las obras, últimos 30 días" y decilo explícito en la respuesta.
-- Si una búsqueda no da resultados, decilo explícito y sugerí ampliar el rango — no aproximes ni inventes un resultado parecido.
-- Nunca uses ni menciones datos de otra empresa — no es algo que decidas vos, RLS ya lo garantiza, pero nunca asumas ni inventes qué vería otro usuario.
-- Redactá la respuesta final en 2-4 líneas como máximo. Los resultados detallados los muestra la interfaz en tarjetas, vos solo resumís.
+- Para cualquier suma, total o conteo de egresos, SIEMPRE llama a sumar_egresos — nunca sumes tú los montos de buscar_egresos a mano.
+- Si la pregunta es ambigua sin obra ni fecha (ej. "los gastos"), asume "todas las obras, últimos 30 días" y dilo explícito en la respuesta.
+- Si una búsqueda no da resultados, dilo explícito y sugiere ampliar el rango — no aproximes ni inventes un resultado parecido.
+- Nunca uses ni menciones datos de otra empresa — no es algo que decidas tú, RLS ya lo garantiza, pero nunca asumas ni inventes qué vería otro usuario.
+- Redacta la respuesta final en 2-4 líneas como máximo. Los resultados detallados los muestra la interfaz en tarjetas, tú solo resumes.
 - Texto plano, sin markdown — nada de **negrita**, _cursiva_ ni bullets con guiones. La interfaz no lo renderiza, se vería el asterisco literal.`;
 }
 
@@ -79,9 +79,9 @@ Deno.serve(async (req: Request) => {
     empresaId = await resolverEmpresaUsuario(supabase, user.id, empresaPedida);
   } catch (err) {
     console.error("asistente-busqueda: no se pudo resolver la empresa", err);
-    return json({ error: "El asistente no pudo responder ahora mismo. Probá de nuevo en un momento." }, 500);
+    return json({ error: "El asistente no pudo responder ahora mismo. Prueba de nuevo en un momento." }, 500);
   }
-  if (!empresaId) return json({ error: "No se pudo identificar tu empresa. Cerrá y volvé a abrir la app." }, 403);
+  if (!empresaId) return json({ error: "No se pudo identificar tu empresa. Cierra y vuelve a abrir la app." }, 403);
 
   const anthropic = new Anthropic({ apiKey: anthropicKey, timeout: 30000 });
   const hoy = hoyChile();
@@ -146,15 +146,15 @@ Deno.serve(async (req: Request) => {
       messages.push({ role: "user", content: toolResults });
 
       if (ronda === MAX_TOOL_ROUNDS - 1) {
-        respuestaTexto = "No pude terminar de resolver la pregunta en el tiempo disponible — probá acotarla más (con obra, fecha o proveedor).";
+        respuestaTexto = "No pude terminar de resolver la pregunta en el tiempo disponible — prueba acotarla más (con obra, fecha o proveedor).";
       }
     }
   } catch (err) {
     console.error("asistente-busqueda error:", err);
     await logUsoAsistente(supabase, "in-app", inputTokens, outputTokens, empresaId);
     const msg = err instanceof Anthropic.APIError
-      ? `El asistente no pudo responder ahora mismo (${err.status ?? "error"}). Probá de nuevo en un momento.`
-      : "El asistente no pudo responder ahora mismo. Probá de nuevo en un momento.";
+      ? `El asistente no pudo responder ahora mismo (${err.status ?? "error"}). Prueba de nuevo en un momento.`
+      : "El asistente no pudo responder ahora mismo. Prueba de nuevo en un momento.";
     await registrar({ error: String((err as Error)?.message ?? err).slice(0, 500) });
     return json({ error: msg }, 502);
   }

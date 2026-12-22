@@ -160,7 +160,7 @@ export const TOOLS_BUSQUEDA: Anthropic.Tool[] = [
 // agrega al set de tools únicamente cuando el rol resuelto es 'dueno').
 export const TOOL_RESUMEN_FINANCIERO: Anthropic.Tool = {
   name: "obtener_resumen_financiero",
-  description: "Devuelve el resumen financiero (Venta Total, CDO, MOD, GAV, Margen/Utilidad) de una obra puntual, o de toda la empresa si no se indica obraId. Todos los cálculos se hacen en el backend con las fórmulas oficiales — nunca calcules esto vos mismo a partir de otras tools.",
+  description: "Devuelve el resumen financiero (Venta Total, CDO, MOD, GAV, Margen/Utilidad) de una obra puntual, o de toda la empresa si no se indica obraId. Todos los cálculos se hacen en el backend con las fórmulas oficiales — nunca calcules esto tú mismo a partir de otras tools.",
   input_schema: {
     type: "object",
     properties: {
@@ -198,13 +198,13 @@ export const TOOL_BUSCAR_TAREAS: Anthropic.Tool = {
 
 export const TOOL_CREAR_TAREA: Anthropic.Tool = {
   name: "crear_tarea",
-  description: "Propone crear una tarea nueva en una obra. Llamala apenas tengas el texto de la tarea y el nombre de la obra (no hace falta el UUID, se resuelve solo) — el sistema pide confirmación antes de crearla de verdad. Relayá el mensaje que te devuelve tal cual, no lo reformules.",
+  description: "Propone crear una tarea nueva en una obra. Llámala apenas tengas el texto de la tarea y el nombre de la obra (no hace falta el UUID, se resuelve solo) — el sistema pide confirmación antes de crearla de verdad. Transmite el mensaje que te devuelve tal cual, no lo reformules.",
   input_schema: {
     type: "object",
     properties: {
       obraNombre: { type: "string", description: "Nombre (o parte del nombre) de la obra donde va la tarea." },
       tarea: { type: "string", description: "Texto de la tarea a crear." },
-      asignadoA: { type: "string", description: "Opcional. Nombre (o parte del nombre) de la persona a la que se asigna, o \"yo\" si el usuario se la asigna a sí mismo, o \"general\" si pide que sea para todos. Omitilo si no menciona a nadie — queda asignada a quien escribe." },
+      asignadoA: { type: "string", description: "Opcional. Nombre (o parte del nombre) de la persona a la que se asigna, o \"yo\" si el usuario se la asigna a sí mismo, o \"general\" si pide que sea para todos. Omítelo si no menciona a nadie — queda asignada a quien escribe." },
     },
     required: ["obraNombre", "tarea"],
   },
@@ -212,7 +212,7 @@ export const TOOL_CREAR_TAREA: Anthropic.Tool = {
 
 export const TOOL_CAMBIAR_ESTADO_TAREA: Anthropic.Tool = {
   name: "cambiar_estado_tarea",
-  description: "Propone cambiar el estado de UNA tarea puntual (con el id exacto que devolvió buscar_tareas) a 'pendiente' o 'finalizado'. Llamala apenas el usuario pida el cambio — el sistema pide confirmación antes de aplicarlo de verdad. Relayá el mensaje que te devuelve tal cual, no lo reformules.",
+  description: "Propone cambiar el estado de UNA tarea puntual (con el id exacto que devolvió buscar_tareas) a 'pendiente' o 'finalizado'. Llámala apenas el usuario pida el cambio — el sistema pide confirmación antes de aplicarlo de verdad. Transmite el mensaje que te devuelve tal cual, no lo reformules.",
   input_schema: {
     type: "object",
     properties: {
@@ -225,7 +225,7 @@ export const TOOL_CAMBIAR_ESTADO_TAREA: Anthropic.Tool = {
 
 export const TOOL_ELIMINAR_TAREA: Anthropic.Tool = {
   name: "eliminar_tarea",
-  description: "Propone eliminar UNA tarea puntual (con el id exacto que devolvió buscar_tareas) — borrado definitivo, no se puede deshacer. Llamala apenas el usuario lo pida — el sistema pide confirmación antes de borrar de verdad. Relayá el mensaje que te devuelve tal cual, no lo reformules.",
+  description: "Propone eliminar UNA tarea puntual (con el id exacto que devolvió buscar_tareas) — borrado definitivo, no se puede deshacer. Llámala apenas el usuario lo pida — el sistema pide confirmación antes de borrar de verdad. Transmite el mensaje que te devuelve tal cual, no lo reformules.",
   input_schema: {
     type: "object",
     properties: {

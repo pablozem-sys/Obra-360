@@ -42,6 +42,22 @@ export function getEmpresaId() {
 }
 
 
+// La base entrega como máximo 1.000 filas por consulta y corta el resto sin
+// avisar. Para tablas que crecen sin tope (egresos, asistencia), se lee por
+// páginas hasta que no venga nada más. `armar` devuelve la consulta completa,
+// nueva en cada página; se agrega el id al orden para que las páginas no se
+// pisen ni se salten filas.
+const PAGINA = 1000
+export async function leerTodo(armar) {
+  const filas = []
+  for (;;) {
+    const { data, error } = await armar().order('id').range(filas.length, filas.length + PAGINA - 1)
+    if (error) throw error
+    if (!data?.length) return filas
+    filas.push(...data)
+  }
+}
+
 // ── Projects ──────────────────────────────────────────────────
 export async function getObras() {
   const { data, error } = await supabase
@@ -130,38 +146,36 @@ export async function deleteAdditionalSale(id) {
 
 // ── Expenses ──────────────────────────────────────────────────
 export async function getGastos(obraId) {
-  let query = supabase.from('expenses').select('*')
-    .eq('empresa_id', currentEmpresaId)
-    .order('fecha', { ascending: false })
-  if (obraId) query = query.eq('project_id', obraId)
-  const { data, error } = await query
-  if (error) throw error
-  return data
+  return leerTodo(() => {
+    let query = supabase.from('expenses').select('*')
+      .eq('empresa_id', currentEmpresaId)
+      .order('fecha', { ascending: false })
+    if (obraId) query = query.eq('project_id', obraId)
+    return query
+  })
 }
 
 export async function getEgresosCredito() {
-  const { data, error } = await supabase
+  return leerTodo(() => supabase
     .from('expenses')
     .select('*, projects(id, nombre)')
     .eq('empresa_id', currentEmpresaId)
     .eq('medio_pago', 'credito')
-    .order('fecha', { ascending: false })
-  if (error) throw error
-  return data ?? []
+    .order('fecha', { ascending: false }))
 }
 
 export async function getGastosDetallado({ obraId, fechaDesde, fechaHasta } = {}) {
-  let query = supabase
-    .from('expenses')
-    .select('*, projects(id, nombre)')
-    .eq('empresa_id', currentEmpresaId)
-    .order('fecha', { ascending: false })
-  if (obraId)     query = query.eq('project_id', obraId)
-  if (fechaDesde) query = query.gte('fecha', fechaDesde)
-  if (fechaHasta) query = query.lte('fecha', fechaHasta)
-  const { data, error } = await query
-  if (error) throw error
-  return data ?? []
+  return leerTodo(() => {
+    let query = supabase
+      .from('expenses')
+      .select('*, projects(id, nombre)')
+      .eq('empresa_id', currentEmpresaId)
+      .order('fecha', { ascending: false })
+    if (obraId)     query = query.eq('project_id', obraId)
+    if (fechaDesde) query = query.gte('fecha', fechaDesde)
+    if (fechaHasta) query = query.lte('fecha', fechaHasta)
+    return query
+  })
 }
 
 export async function getUltimosGastos(limit = 6) {
@@ -313,23 +327,19 @@ export async function getSignedDocUrl(urlOrPath, { download } = {}) {
 }
 
 export async function getExpensasPorObraLite() {
-  const { data, error } = await supabase
+  return leerTodo(() => supabase
     .from('expenses')
     .select('project_id, monto, categoria')
     .eq('empresa_id', currentEmpresaId)
-    .not('project_id', 'is', null)
-  if (error) throw error
-  return data ?? []
+    .not('project_id', 'is', null))
 }
 
 export async function getAttendanceCostsPorObra() {
-  const { data, error } = await supabase
+  return leerTodo(() => supabase
     .from('attendance')
     .select('project_id, costo_total')
     .not('project_id', 'is', null)
-    .not('costo_total', 'is', null)
-  if (error) throw error
-  return data ?? []
+    .not('costo_total', 'is', null))
 }
 
 // ── Accounts payable / receivable ─────────────────────────────
@@ -740,21 +750,21 @@ export async function getProjectsList() {
 
 // ── Attendance ────────────────────────────────────────────────
 export async function getAttendance({ fecha, projectId } = {}) {
-  let q = supabase
-    .from('attendance')
-    .select(`
-      id, worker_id, project_id, fecha, entrada, salida,
-      horas_trabajadas, valor_hora, costo_total, bono,
-      lat_entrada, lng_entrada, lat_salida, lng_salida,
-      workers ( nombre, avatar ),
-      projects ( nombre, lat, lng )
-    `)
-    .order('entrada', { ascending: false })
-  if (fecha)      q = q.eq('fecha', fecha)
-  if (projectId)  q = q.eq('project_id', projectId)
-  const { data, error } = await q
-  if (error) throw error
-  return data ?? []
+  return leerTodo(() => {
+    let q = supabase
+      .from('attendance')
+      .select(`
+        id, worker_id, project_id, fecha, entrada, salida,
+        horas_trabajadas, valor_hora, costo_total, bono,
+        lat_entrada, lng_entrada, lat_salida, lng_salida,
+        workers ( nombre, avatar ),
+        projects ( nombre, lat, lng )
+      `)
+      .order('entrada', { ascending: false })
+    if (fecha)      q = q.eq('fecha', fecha)
+    if (projectId)  q = q.eq('project_id', projectId)
+    return q
+  })
 }
 export function localDateString() {
   const d = new Date()
@@ -903,32 +913,30 @@ export async function registrarSalida(workerId, attendanceId, entrada, geo, valo
 }
 
 export async function getAttendanceByProject(projectId) {
-  const { data, error } = await supabase
+  return leerTodo(() => supabase
     .from('attendance')
     .select('*, workers(nombre, avatar, valor_hora)')
     .eq('project_id', projectId)
-    .order('entrada', { ascending: false })
-  if (error) throw error
-  return data
+    .order('entrada', { ascending: false }))
 }
 
 export async function getAttendanceRange({ desde, hasta, projectId } = {}) {
-  let q = supabase
-    .from('attendance')
-    .select(`
-      id, worker_id, project_id, fecha, entrada, salida,
-      horas_trabajadas, valor_hora, costo_total, bono,
-      workers ( nombre, avatar ),
-      projects ( nombre )
-    `)
-    .order('fecha', { ascending: false })
-    .order('entrada', { ascending: true })
-  if (desde)      q = q.gte('fecha', desde)
-  if (hasta)      q = q.lte('fecha', hasta)
-  if (projectId)  q = q.eq('project_id', projectId)
-  const { data, error } = await q
-  if (error) throw error
-  return data ?? []
+  return leerTodo(() => {
+    let q = supabase
+      .from('attendance')
+      .select(`
+        id, worker_id, project_id, fecha, entrada, salida,
+        horas_trabajadas, valor_hora, costo_total, bono,
+        workers ( nombre, avatar ),
+        projects ( nombre )
+      `)
+      .order('fecha', { ascending: false })
+      .order('entrada', { ascending: true })
+    if (desde)      q = q.gte('fecha', desde)
+    if (hasta)      q = q.lte('fecha', hasta)
+    if (projectId)  q = q.eq('project_id', projectId)
+    return q
+  })
 }
 
 // Ficha de trabajador: sus registros en un rango. Además del RLS, filtra explícitamente por la

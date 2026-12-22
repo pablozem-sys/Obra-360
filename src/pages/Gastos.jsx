@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, TrendingDown, Loader2, Pencil, Trash2, X, Check, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { formatCLP, formatDateShort, CATEGORIAS_GASTO } from '../lib/helpers'
-import { getGastosDetallado, getProjectsList, getAttendanceRange, updateGasto, deleteGasto, getProviders, upsertProvider } from '../lib/supabase'
+import { localDateString, getGastosDetallado, getProjectsList, getAttendanceRange, updateGasto, deleteGasto, getProviders, upsertProvider } from '../lib/supabase'
 import { createPortal } from 'react-dom'
 
 const CATEGORIAS = Object.entries(CATEGORIAS_GASTO)
@@ -278,7 +278,7 @@ export default function Gastos() {
   const [refetching,setRefetching]= useState(false)
 
   const [filtroObra,      setFiltroObra]      = useState('all')
-  const [filtroMes,       setFiltroMes]       = useState(() => new Date().toISOString().slice(0, 7))
+  const [filtroMes,       setFiltroMes]       = useState(() => localDateString().slice(0, 7))
   const [filtroCategoria, setFiltroCategoria] = useState(null)
   const [desgloseAbierto, setDesgloseAbierto] = useState(false)
 
@@ -327,7 +327,7 @@ export default function Gastos() {
   const totalMOD = asistFiltrada.reduce((s, a) => s + (a.costo_total ?? 0), 0)
   const total = totalCDO + totalGAV + totalMOD
 
-  const hoy = new Date().toISOString().slice(0, 7)
+  const hoy = localDateString().slice(0, 7)
   const prevMes = () => {
     const base = filtroMes || hoy
     const [y, m] = base.split('-').map(Number)
